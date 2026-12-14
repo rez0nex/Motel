@@ -15,7 +15,7 @@ namespace Motel.Editor
             Require(p.Doors.Count == 22 && p.Doors.Count(d=>d.Operable) == 18, "Door count");
             Require(p.Boxes.Select(b=>b.Name).Distinct().Count() == p.Boxes.Count, "Duplicate geometry names");
             Require(p.Signs.Count == 22 && p.Signs.Select(s=>s.Id).Distinct().Count() == 22, "Duplicate sign identity");
-            Require(p.Windows.Count == 10, "Guest/reception windows and one high linen window");
+            Require(p.Windows.Count == 13, "Guest/reception, linen and manager office windows");
             foreach (var window in p.Windows)
             {
                 var glass = p.Boxes.Single(b => b.Name == window.Name + " Glass");

@@ -15,7 +15,7 @@ namespace Motel.Editor
             Debug.Log(ValidateState());
             Scene scene = SceneManager.GetActiveScene();
             ValidateScene(scene);
-            Debug.Log("PASS: loop scene references, one loop/player/interactor/cutoff, 9 solid windows, initial state.");
+            Debug.Log("PASS: loop scene references, one loop/player/interactor/cutoff, 13 solid windows, initial state.");
         }
 
         public static string ValidateState()
@@ -101,7 +101,7 @@ namespace Motel.Editor
             Require(!data.FindProperty("debugSixtySecondCycle").boolValue, "Saved scene must use normal 360s speed");
             Require(!((GameObject)data.FindProperty("damagedEquipment").objectReferenceValue).activeSelf, "Damage starts visible");
             var windows = objects.Where(t => t.name.EndsWith(" Window 0 Glass") || t.name.Contains(" Window ") && t.name.EndsWith(" Glass")).ToArray();
-            Require(windows.Length == 10, "Ten windows including the high linen window required");
+            Require(windows.Length == 13, "Thirteen windows including the reception entrance, linen and office required");
             foreach (Transform window in windows)
             {
                 Require(window.GetComponent<BoxCollider>() != null && !window.GetComponent<BoxCollider>().isTrigger, "Window is an exit");
@@ -125,7 +125,8 @@ namespace Motel.Editor
                     "Saved scene differs from generator: " + box.Name);
                 Require((node.GetComponent<BoxCollider>() != null) == box.Solid, "Collider differs: " + box.Name);
                 string expectedMaterial = box.Name.StartsWith("Linen Exterior Window") ?
-                    box.Name.EndsWith("Glass") ? "Frost" : "Steel" : box.Material;
+                    box.Name.EndsWith("Glass") ? "Frost" : "Steel" : box.Name.StartsWith("Office Exterior Window") ?
+                    box.Name.EndsWith("Glass") ? "OfficeGlass" : "Metal" : box.Material;
                 Require(node.GetComponent<MeshRenderer>().sharedMaterial.name == expectedMaterial, "Material differs: " + box.Name);
             }
             Require(root.Find("Doors").childCount == plan.Doors.Count, "Duplicate/missing doors");

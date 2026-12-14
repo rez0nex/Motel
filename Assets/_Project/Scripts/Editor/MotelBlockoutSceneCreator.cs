@@ -139,6 +139,8 @@ namespace Motel.Editor
                 MotelFamilySceneSetup.Create(root);
                 MotelBypassSceneSetup.Create(root);
                 MotelLinenRoomSceneSetup.Create(root);
+                MotelOfficeSceneSetup.Create(root);
+                MotelReceptionSceneSetup.Create(root);
                 MotelServiceBlockUpdater.RefreshAccidentLights(root);
                 MotelLoopChecks.ValidateScene(scene);
                 MotelLeonidChecks.ValidateScene(scene);

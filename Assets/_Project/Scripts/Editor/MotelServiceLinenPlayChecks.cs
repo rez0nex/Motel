@@ -50,7 +50,7 @@ namespace Motel.Editor
             WalkLinen(3.12f,2.3f);WalkLinen(1.35f,2.3f);WalkLinen(1.35f,4.8f);WalkLinen(2.9f,5.35f);
             Act("linen furniture close render",()=>{Look(MotelLinenRoomSceneSetup.World(5.3f,1.0f,3.65f));Capture(player.GetComponentInChildren<Camera>(),"Linen-Furniture.png");});
             WalkLinen(4.5f,5.2f);WalkLinen(4.9f,3.6f);WalkLinen(3.4f,2.4f);WalkLinen(3.4f,.60f);Walk(4.8f,MotelBlockoutPlan.LinenCenterZ);
-            Walk(4.8f,MotelBlockoutPlan.OfficeCenterZ);Open("Office");Walk(2.4f,MotelBlockoutPlan.OfficeCenterZ);Walk(2.3f,6.0f);Walk(-1,6.0f);Walk(2.3f,6.0f);Walk(2.4f,MotelBlockoutPlan.OfficeCenterZ);Walk(4.8f,MotelBlockoutPlan.OfficeCenterZ);
+            Walk(4.8f,MotelBlockoutPlan.OfficeCenterZ);Open("Office");Walk(2.4f,MotelBlockoutPlan.OfficeCenterZ);Walk(2.3f,6.6f);Walk(-1,6.6f);Walk(2.3f,6.6f);Walk(2.4f,MotelBlockoutPlan.OfficeCenterZ);Walk(4.8f,MotelBlockoutPlan.OfficeCenterZ);
             Walk(4.8f,MotelBlockoutPlan.ResidentialZ);Walk(19.5f,MotelBlockoutPlan.ResidentialZ);Walk(MotelBlockoutPlan.WingEnd-1.2f,MotelBlockoutPlan.ResidentialZ);Open("Emergency Exit");Walk(MotelBlockoutPlan.WingEnd+1.7f,MotelBlockoutPlan.ResidentialZ);Walk(MotelBlockoutPlan.WingEnd+1.7f,-12);Walk(25,-18);Walk(18,-18);
         }
         private static void Open(string name){Act("open "+name,()=>{var d=GameObject.Find("Motel Blockout/Doors/"+name).GetComponent<PrototypeDoor>();Ray(d);if(!d.IsOpenRequested)d.Toggle();});Wait(name+" fully open",()=>GameObject.Find("Motel Blockout/Doors/"+name).GetComponent<PrototypeDoor>().IsFullyOpen);}
