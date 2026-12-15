@@ -274,13 +274,27 @@ namespace Motel.Editor
             Walk(.97f,-11.55f);Walk(4.8f,-11.55f);Walk(4.8f,-13.6f);
             var door=GameObject.Find("Motel Blockout/Doors/Main Entrance").GetComponent<PrototypeDoor>();
             Quaternion closed=Quaternion.Euler(0,90,0);
+            Act("Vadim closed the entrance after crossing",()=>{
+                Require(!door.IsOpenRequested&&Quaternion.Angle(door.transform.rotation,closed)<.05f,"Entrance left open after arrival");
+                LookAndVerify(door,true);door.Toggle();
+            });
             Wait("main entrance is fully open at 95 degrees",()=>door.IsFullyOpen&&Mathf.Abs(Quaternion.Angle(door.transform.rotation,closed)-95)<.1f);
             Act("open hinge and door edge",()=>{
                 SceneShot("Hinge",new Vector3(5.52f,1.408f,-13.29f),new Vector3(6.125f,1.136f,-12.999f),60);
                 SceneShot("Pin",new Vector3(6.48f,1.19f,-12.55f),new Vector3(6.09f,1.145f,-12.89f),34);
                 SceneShot("DoorOpen",new Vector3(4.131f,1.56f,-14.07f),new Vector3(6,1.145f,-13.6f),73);
             });
-            Walk(6.8f,-13.6f);Walk(4.8f,-13.6f);
+            Walk(6.8f,-13.6f);
+            double blockedAt=0;
+            Act("request guest close with player in swing",()=>{blockedAt=loop.Elapsed;door.CloseBehindGuest();});
+            Wait("occupied entrance stays open",()=>{
+                Require(door.IsFullyOpen,"Entrance moved through player");
+                return loop.Elapsed-blockedAt>.4f;
+            });
+            Walk(4.8f,-13.6f);
+            Wait("entrance closes after player clears swing",()=>Quaternion.Angle(door.transform.rotation,closed)<.05f);
+            Act("manual reopening still works",()=>{LookAndVerify(door,true);door.Toggle();});
+            Wait("entrance opens for player",()=>door.IsFullyOpen);
             Act("main entrance closes",()=>{LookAndVerify(door,true);door.Toggle();});
             Wait("main entrance returned to frame",()=>Quaternion.Angle(door.transform.rotation,closed)<.05f);
             Walk(3.75f,-13.6f);Push("guest counter blocks capsule",new Vector3(2.26f,0,-13.6f));
