@@ -326,12 +326,11 @@ namespace Motel.Editor
             {
                 float x=(i%4-1.5f)*.412f, y=i<4?.259f:-.234f;
                 b.B("Wood",x,y-.007f,-.01f,.386f,.452f,.018f);
-                b.B("BrassPlate",x,y+.145f,-.026f,.154f,.111f,.013f,.006f);
-                foreach(int side in new[]{-1,1})b.Orb("Metal",V(x+side*.062f,y+.145f,-.033f),.01f,.01f,.006f);
+                var plate=new Rect((i%4)*.25f,i<4?.5f:0,.25f,.5f);
+                b.B("RoomPlates",x,y+.145f,-.026f,.18f,.12f,.013f,.004f,plate);
+                foreach(int side in new[]{-1,1})b.Orb("OldBrass",V(x+side*.074f,y+.145f,-.0325f),.009f,.009f,.004f);
                 b.Orb("BrassPlate",V(x,y+.027f,-.021f),.046f,.046f,.016f);
                 b.Cable("Gold",.006f,V(x,y+.027f,-.021f),V(x,y+.019f,-.072f),V(x,y+.019f,-.093f),V(x,y+.047f,-.098f));
-                var number=Node(board,"Hook "+(i+1),V(x,y+.145f,-.035f));
-                MotelLoopSceneSetup.Text(number,"Enamel number",(i+1).ToString(),.088f,.081f,new Color(.11f,.07f,.04f));
                 var slot=Node(board,"Room "+(i+1),V(x,y-.017f,-.074f));
                 if(i==1)pickup=slot.gameObject.AddComponent<ReceptionKey>();
                 if(master==null)

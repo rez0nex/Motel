@@ -108,8 +108,25 @@ namespace Motel.Editor
             Finish("Shade","302721",.43f,.34f);Finish("Screen","101B15",.55f);
             Finish("Radiator","B2A387",.38f,.15f);
             Finish("Pot","95502E");Finish("Soil","30201A",.04f);
-            Finish("Leaf","CEEDCB",.36f,0,"Blade",.64f,.16f);Finish("LeafTip","FFF4BC",.33f,0,"Blade",.58f,.14f);
+            Finish("Leaf","C4E9CA",.14f,0,"Blade",.16f,.12f);
+            Finish("LeafTip","F4F2C2",.15f,0,"Blade",.16f,.12f);
+            Finish("Jade","48763D",.24f);Finish("JadeMint","609344",.24f);
+            Finish("JadeBud","94B65C",.21f);Finish("JadeStem","847044",.18f);
+            Finish("Ceramic","A4613C",.32f);Finish("Ochre","D59E63",.28f);
+            Finish("RoomPlates","FFFFFF",.14f,.08f,"RoomPlates");
+            Finish("OldBrass","976C39",.18f,.12f);
+            // Keep the stamped enamel and fine ribs readable at grazing angles under the hall lights.
+            foreach(string finish in new[]{"Leaf","LeafTip","Jade","JadeMint","JadeBud","RoomPlates","OldBrass"})
+            {
+                var m=Material(finish);
+                // The foliage has its own reverse winding. A legacy two-sided material drew both skins.
+                m.SetFloat("_Cull",(float)CullMode.Back);
+                m.doubleSidedGI=false;
+                m.SetFloat("_SpecularHighlights",0);m.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+                m.SetFloat("_EnvironmentReflections",0);m.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
+            }
             Finish("Tube","FFD39B",.22f,0,null,0,1.8f);
+            Finish("WarmLining","FFC77F",.19f,0,null,0,.68f);
             Finish("LED","9EEC66",.45f,0,null,0,1.9f);
             Finish("Carpet","EDD6BE",.10f,0,"Carpet",.84f);
             Finish("Rain","D2E2ED",.79f,0,"Rain",.78f,0,true);
@@ -175,7 +192,7 @@ namespace Motel.Editor
                 }
             }
             // Sample the radius itself, instead of spreading smoothed normals across the entire board.
-            public void B(string mat,float x,float y,float z,float w,float h,float d,float r=.004f)
+            public void B(string mat,float x,float y,float z,float w,float h,float d,float r=.004f,Rect? faceUV=null)
             {
                 var center=V(x,y,z);var size=V(w,h,d);
                 r=Min(r,Min(w,Min(h,d))*.48f);
@@ -204,6 +221,14 @@ namespace Motel.Editor
                     Vector2 Tex(float u,float v)
                     {
                         var p=center+Flat(u,v);
+                        // Sample one atlas cell on the front itself. The bevel wraps onto the plain brass border.
+                        if(faceUV.HasValue)
+                        {
+                            var rect=faceUV.Value;
+                            var local=p-center;
+                            float tx=face==Vector3.back?local.x/w+.5f:0;
+                            return new Vector2(rect.x+rect.width*tx,rect.y+rect.height*(local.y/h+.5f));
+                        }
                         var st=new Vector2(Vector3.Dot(p,a),Vector3.Dot(p,b));
                         if(mat=="Leather"||mat=="BlackFabric")st=st*1.56f+UpholsteryOffset;
                         bool wood=mat=="Wood"||mat=="WoodEdge"||mat=="DarkOak";

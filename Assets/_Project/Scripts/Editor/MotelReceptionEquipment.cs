@@ -78,18 +78,25 @@ namespace Motel.Editor
             b.At(V(.889f,Work,-.456f)-towerLED,Q(0,9),()=>b.B("LED",.167f,.029f,.061f,.008f,.002f,.004f,0));
             var tower=b.Save(pc.parent,"Tower LED",towerLED).GetComponent<Renderer>();
             button.gameObject.AddComponent<ReceptionDeskControl>().Configure(Device.Computer,button,
-                bulb:led,unlit:Material("UnlitLed"),crt:display,tower:tower);
+                bulb:led,unlit:Material("UnlitLed"),crt:display,secondary:tower);
         }
 
-        static void LampPower(Transform lamp,Vector3 head,Quaternion tilt)
+        static void LampPower(Transform lamp,Vector3 head,Quaternion tilt,B lining)
         {
             var b=new B();
             b.At(head,tilt,()=>
                 b.Orb("Tube",V(0,-.096f,0),.067f,.092f,.067f));
             var bulb=b.Save(lamp,"Pearl bulb").GetComponent<Renderer>();
-            var spot=Bulb(lamp,V(.172f,.319f,-.168f),.10f,1.52f,new Color(1,.77f,.5f),false);
-            spot.type=LightType.Spot;spot.spotAngle=108;spot.innerSpotAngle=49;
-            spot.transform.localRotation=Quaternion.LookRotation(V(.347f,-.324f,.066f));
+            var reflector=lining.Save(lamp,"Enamel reflector",head).GetComponent<Renderer>();
+            reflector.transform.localRotation=tilt;
+            bulb.shadowCastingMode=reflector.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            // Keep the source inside the dome. Aim beyond the centre fold to compensate for the
+            // faster falloff on the far page. Only the small working area needs a shadow map.
+            var source=head+tilt*V(0,-.116f,0);
+            var spot=Bulb(lamp,source,.46f,1.22f,new Color(1,.78f,.51f),true);
+            spot.type=LightType.Spot;spot.spotAngle=102;spot.innerSpotAngle=23;
+            spot.shadowNearPlane=.025f;spot.shadowBias=.012f;spot.shadowNormalBias=.08f;
+            spot.transform.localRotation=Quaternion.LookRotation(V(.819f,.05f,-.101f)-source);
             b=new B();
             b.B("DarkMetal",0,0,0,.056f,.015f,.047f,.006f);
             b.B("Ink",0,.008f,0,.048f,.004f,.041f);
@@ -106,7 +113,7 @@ namespace Motel.Editor
             button.localRotation=Q(13);
             Solid(button,Vector3.zero,V(.092f,.056f,.081f));
             button.gameObject.AddComponent<ReceptionDeskControl>().Configure(Device.Lamp,button,
-                spot:spot,bulb:bulb,unlit:Material("Ivory"));
+                spot:spot,bulb:bulb,unlit:Material("Ivory"),secondary:reflector);
         }
 
         static void FanPower(Transform fan,Transform blades)
