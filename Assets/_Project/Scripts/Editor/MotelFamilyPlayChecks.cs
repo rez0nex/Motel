@@ -171,13 +171,19 @@ namespace Motel.Editor
             });
             if (cycle == 0)
             {
+                Walk(-.475f, -13.6f); Walk(-.475f, -15.36f);
                 Act("optional reception plan", () =>
                 {
                     var map = Object.FindAnyObjectByType<MotelFloorPlan>(); Near(map); map.Interact();
-                    Require(window.IsOpen && Line().Contains("соединительная дверь") && !family.HasKeys &&
-                        !Object.FindAnyObjectByType<SlidingWardrobe>().IsMoved, "Plan changed access state"); window.Close();
                 });
-                Act("desk duplicate", () => { var keys = Object.FindAnyObjectByType<RoomKeysPickup>(); Near(keys); keys.Interact(); Require(family.HasKeys, "Desk keys"); });
+                Wait("corner unfolds independently", () => Object.FindAnyObjectByType<MotelFloorPlan>().Revealed);
+                Act("passage knowledge", () => Require(MotelLoopController.KnowsPassage && !family.HasKeys &&
+                    !Object.FindAnyObjectByType<SlidingWardrobe>().IsMoved,"Plan changed access state"));
+                Walk(-.46f, -12.43f); Walk(.53f, -12.43f);
+                var duplicates = Object.FindAnyObjectByType<RoomKeysPickup>();
+                Act("counter drawer", () => { Near(duplicates.Drawer); duplicates.Drawer.Toggle(); });
+                Wait("see spare keys", () => duplicates.Available);
+                Act("desk duplicate", () => { Near(duplicates); duplicates.Interact(); Require(family.HasKeys, "Desk keys"); });
                 Diagnose(); FetchSpareCane(); Enter(8);
                 Act("Lera before Marina", () => { Require(family.MotherLocation.Contains("в номере 7"), "Mother prematurely outside"); StartLera(); });
                 Exit(8); LeadMain(true);
@@ -328,10 +334,20 @@ namespace Motel.Editor
             Act("check booking and issue room2 key", () =>
             {
                 var actor = Object.FindAnyObjectByType<VadimEvacuee>(); Near(actor); actor.Interact();
-                window.Choose(0); window.Choose(0); window.Choose(0);
+                window.Choose(0); window.Choose(0);
+            });
+            Walk(4.8f, -11.58f); Walk(.96f, -11.58f); Walk(.96f, -13.6f); Walk(-.21f,-13.6f);
+            Act("collect specific key from rack", () => {
+                var key = Object.FindAnyObjectByType<ReceptionKey>();
+                Near(key); key.Interact();
+            });
+            Walk(1.13f,-13.6f);
+            Act("hand key to Vadim", () => {
+                var actor = Object.FindAnyObjectByType<VadimEvacuee>(); Near(actor); actor.Interact();
+                window.Choose(0); window.Choose(0);
                 Require(actor.CheckedIn && actor.CurrentStage == VadimEvacuee.Stage.GoingToRoom, "Required check-in failed");
             });
-            Walk(4.8f, -11.8f); Walk(4.8f, 0); Walk(14.3f, 0);
+            Walk(.96f,-11.58f); Walk(4.8f, -11.8f); Walk(4.8f, 0); Walk(14.3f, 0);
             Wait("Vadim physically arrives in room2", () => Object.FindAnyObjectByType<VadimEvacuee>().RoomArrivalComplete);
             Enter(2);
             Act("convince checked-in Vadim and give exit", () =>

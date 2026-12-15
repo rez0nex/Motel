@@ -9,6 +9,9 @@ namespace Motel
         [SerializeField] private MotelLoopController loop;
         [SerializeField] private DialogueController dialogue;
         public bool VadimCheckedIn { get; private set; }
+        // Room 8 is in use but is deliberately absent from the printed list.
+        public bool RoomInUse(int number) => number == 4 || number == 7 || number == 8 ||
+            (number == 2 && VadimCheckedIn);
         public int EntryCount => VadimCheckedIn ? 3 : 2;
         public string Entries => "Принято от предыдущего сменщика:\n№4 — Леонид · 1 гость\n№7 — Марина · 2 гостя" +
             (VadimCheckedIn ? "\nТекущая смена: №2 — Вадим · 1 гость · заселён, ключ выдан" : "");

@@ -16,7 +16,8 @@ namespace Motel.Editor
         public readonly List<Zone> Zones = new List<Zone>();
         public readonly List<MotelGuestRoomModule.Layout> Rooms = new List<MotelGuestRoomModule.Layout>();
         public readonly List<Window> Windows = new List<Window>();
-        public readonly float SpawnX = 1.55f, SpawnZ = -13.6f, SpawnYaw = 90;
+        public const float HallWest = -1.6f, HallSouth = -18.6f, DeskX = 2.26f;
+        public readonly float SpawnX = DeskX - 1.29f, SpawnZ = -13.6f, SpawnYaw = 90;
 
         public sealed class Box
         {
@@ -29,7 +30,8 @@ namespace Motel.Editor
             public string Name, From, To;
             public float X, Z, Yaw, Width = DoorWidth, OpenAngle = -95;
             public float HingeInset, HingeNormalOffset, PanelNormalOffset, Thickness = .12f;
-            public float PanelWidth => Width - .02f - 2 * HingeInset;
+            public float EdgeGap = .01f;
+            public float PanelWidth => Width - 2 * (EdgeGap + HingeInset);
             public bool Operable;
         }
         public sealed class Sign
@@ -70,12 +72,12 @@ namespace Motel.Editor
             Add("Ground","Outside","Ground",14,-.17f,-7+r/2,44,.26f,44+r);
             Add("Residential Floor","Floors","Floor",(GuestStart+WingEnd)/2,-.1f,r,WingEnd-GuestStart+.16f,.2f,OuterZ*2+.16f);
             Add("Corridor Turn Floor","Floors","Floor",4.8f,-.1f,r,2.4f,.2f,2.56f);
-            Add("Reception Floor","Floors","Floor",3,-.1f,-14.4f,6.16f,.2f,7.36f);
+            Add("Reception Floor","Floors","Floor",(HallWest+6)/2,-.1f,(HallSouth-10.8f)/2,6.16f-HallWest,.2f,-10.64f-HallSouth);
             Add("Service Passage Floor","Floors","Floor",4.8f,-.1f,-1.44f,2.56f,.2f,18.88f);
             float roomDepth=OuterZ-1.2f;
             foreach(int direction in new[]{1,-1})Add(direction>0?"North Ceiling":"South Ceiling","Ceilings","Ceiling",(GuestStart+WingEnd)/2,2.9f,r+direction*(OuterZ+1.2f)/2,WingEnd-GuestStart+.16f,.2f,roomDepth);
             Add("Corridor Ceiling","Ceilings","Ceiling",(3.6f+WingEnd)/2,2.9f,r,WingEnd-3.6f,.2f,2.4f);
-            Add("Reception Ceiling","Ceilings","Ceiling",3,2.9f,-14.4f,6.16f,.2f,7.36f);
+            Add("Reception Ceiling","Ceilings","Ceiling",(HallWest+6)/2,2.9f,(HallSouth-10.8f)/2,6.16f-HallWest,.2f,-10.64f-HallSouth);
             Add("Service Passage Ceiling","Ceilings","Ceiling",4.8f,2.9f,-1.44f,2.56f,.2f,18.72f);
             foreach(var service in new[]{new {Name="Technical",Z=TechnicalCenterZ},new {Name="Linen",Z=LinenCenterZ},new {Name="Office",Z=OfficeCenterZ}})
             {
@@ -85,14 +87,14 @@ namespace Motel.Editor
             float[] windows=Enumerable.Range(0,4).Select(i=>GuestStart+i*RoomPitch+.08f+1.6f).ToArray();
             WallWithWindows("North Exterior",GuestStart,WingEnd,r+OuterZ,windows);
             WallWithWindows("South Exterior",GuestStart,WingEnd,r-OuterZ,windows);
-            WallWithWindows("Reception Back",0,6,-18,new[]{4.7f});
-            WallZ("Reception West",0,-18,-10.8f);
+            WallWithWindows("Reception Back",HallWest,6,HallSouth,new[]{4.15f});
+            WallZ("Reception West",HallWest,HallSouth,-10.8f);
             WallZ("Corridor West",3.6f,r-1.2f,r+1.2f);WallX("Corridor Turn North",3.6f,GuestStart,r+1.2f);
             WallZ("North West Exterior",GuestStart,r+1.2f,r+OuterZ);
             WallZ("East Exterior",WingEnd,r-OuterZ,r+OuterZ,r);
             // Preserve the corridor wall and the existing entrance header/hinge; split only the hall part for glazing.
-            WallZ("Service East",6,-18,r-1.2f,-13.6f);
-            var lower=Boxes.Single(b=>b.Name=="Service East Segment 0");lower.Z=(-18f-16.05f)/2;lower.Depth=1.95f;
+            WallZ("Service East",6,HallSouth,r-1.2f,-13.6f);
+            var lower=Boxes.Single(b=>b.Name=="Service East Segment 0");lower.Z=(HallSouth-16.05f)/2;lower.Depth=-16.05f-HallSouth;
             var upper=Boxes.Single(b=>b.Name=="Service East Segment 1");upper.Z=(-11.15f+r-1.2f)/2;upper.Depth=r-1.2f+11.15f;
             WallZ("Reception Entry South Pier",6,-14.95f,-14.35f);
             WallZ("Reception Entry North Pier",6,-12.85f,-12.25f);
@@ -103,7 +105,7 @@ namespace Motel.Editor
                 Windows.Add(new Window{Name=n,X=6,Z=z,Width=width,AlongZ=true,SillHeight=sill,TopHeight=top});
                 Add(n+" Sill Wall","Walls","Wall",6,sill/2,z,.16f,sill,width);
                 Add(n+" Header Wall","Walls","Wall",6,(top+Height)/2,z,.16f,Height-top,width);
-                Add(n+" Glass","Windows","Glass",6,(sill+top)/2,z,.035f,top-sill-.06f,width-.06f);
+                Add(n+" Glass","Windows","Glass",6,(sill+top)/2,z,.009f,top-sill-.06f,width-.06f);
                 foreach(int side in new[]{-1,1})
                 {
                     Add(n+" Vertical "+side,"Windows","Equipment",6,(sill+top)/2,z+side*(width-.055f)/2,.18f,top-sill,.055f);
@@ -111,10 +113,11 @@ namespace Motel.Editor
                 }
             }
             DoorAt("Emergency Exit","L03","L05",WingEnd,r,90,true,"Запасной выход");
-            DoorAt("Main Entrance","L02","L01",6,-13.6f,90,true,"Главный вход");
+            DoorAt("Main Entrance","L02","L01",6,-13.6f,90,true,null);
+            var entry=Doors.Last(); entry.HingeInset=.04f; entry.EdgeGap=.0035f; entry.HingeNormalOffset=.09f; entry.PanelNormalOffset=-.045f; entry.Thickness=.082f;
             ZoneAt("L03",3.6f,WingEnd,r-1.2f,r+1.2f,13,r);
             ZoneAt("L13",3.6f,6,-10.8f,r-1.2f,4.8f,-1.44f);
-            ZoneAt("L02",0,6,-18,-10.8f,4.8f,-12);
+            ZoneAt("L02",HallWest,6,HallSouth,-10.8f,4.8f,-12);
         }
 
         private void GuestRooms()
@@ -219,7 +222,7 @@ namespace Motel.Editor
                 string id = name + " Window " + i;
                 Windows.Add(new Window { Name = id, X = x, Z = z, Width = width });
                 Add(id + " Glass", "Windows", "Glass", x, (Window.Sill + Window.Top) / 2, z,
-                    width - rim * 2, Window.Top - Window.Sill - rim * 2, 0.035f);
+                    width - rim * 2, Window.Top - Window.Sill - rim * 2, name == "Reception Back" ? .009f : .035f);
                 foreach (int side in new[] { -1, 1 })
                 {
                     Add(id + " Vertical " + side, "Windows", "Equipment", x + side * (width - rim) / 2,
@@ -266,6 +269,7 @@ namespace Motel.Editor
             float width = DoorWidth, float angle = -95, float labelYaw = float.NaN)
         {
             Doors.Add(new Door { Name = name, From = from, To = to, X = x, Z = z, Yaw = yaw, Operable = operable, Width = width, OpenAngle = angle });
+            if (label == null) return;
             if (float.IsNaN(labelYaw)) labelYaw = yaw;
             double r = labelYaw * Math.PI / 180;
             Signs.Add(new Sign { Id = name, Text = label, X = x - (float)Math.Sin(r) * 0.12f,

@@ -5,182 +5,403 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.Rendering;
 using Object=UnityEngine.Object;
+using static UnityEngine.Mathf;
 using static Motel.Editor.MotelReceptionArt;
+using static Motel.Editor.MotelBlockoutPlan;
 
 namespace Motel.Editor
 {
-    public static class MotelReceptionSceneSetup
+    public static partial class MotelReceptionSceneSetup
     {
-        private const string Base="Assets/_Project/ArtTests/ReceptionDesk/Prefabs/";
-        public static readonly Vector3 DeskPosition=new Vector3(3,0,-13.6f);
-        public static readonly Quaternion DeskRotation=Quaternion.Euler(0,90,0);
-        public static Vector3 At(float x,float y,float z)=>new Vector3(x,y,z-18);
+        public static readonly Vector3 DeskPosition=V(DeskX,0,-13.6f);
+        public static readonly Quaternion DeskRotation=Q(0,90);
+        const float West=HallWest+.1f, South=HallSouth+.1f, East=5.90f, North=-10.90f;
+        const float Work=.76f, High=1.09f;
+        static Vector3 Desk(float x,float y,float z)=>DeskPosition+DeskRotation*V(x,y,z);
+        static void Remove(Transform t){if(t!=null)Object.DestroyImmediate(t.gameObject);}
+        static void Clear(Transform t){foreach(var child in t.Cast<Transform>().ToArray()) Remove(child);}
+        static void Place(Transform t,Vector3 p,float yaw){t.SetPositionAndRotation(p,Q(0,yaw));t.localScale=Vector3.one;}
+        static BoxCollider Hit(Transform t,Vector3 at,Vector3 size)
+        {
+            if(!t.TryGetComponent(out BoxCollider c))c=t.gameObject.AddComponent<BoxCollider>();
+            c.center=at;c.size=size;return c;
+        }
+
         [MenuItem("Motel/Update Reception Hall")]
         public static void UpdateCurrent()
         {
             var scene=SceneManager.GetActiveScene();
-            if(EditorApplication.isPlayingOrWillChangePlaymode||scene.isDirty||scene.path!=MotelBlockoutSceneCreator.ScenePath)throw new Exception("Open saved MotelBlockout outside Play Mode.");
+            if(EditorApplication.isPlayingOrWillChangePlaymode||scene.isDirty||scene.path!=MotelBlockoutSceneCreator.ScenePath)
+                throw new Exception("Open saved MotelBlockout outside Play Mode.");
             var root=scene.GetRootGameObjects().Single(g=>g.name=="Motel Blockout").transform;
-            foreach(var b in MotelBlockoutPlan.Create().Boxes.Where(b=>b.Name.StartsWith("Reception")||b.Name=="Service East Segment 0"||b.Name=="Service East Segment 1"))
+            var plan=MotelBlockoutPlan.Create();
+            Prepare();
+            foreach(var b in plan.Boxes.Where(b=>b.Name.StartsWith("Reception")||b.Name=="Service East Segment 0"||b.Name=="Service East Segment 1"))
             {
                 var group=root.Find(b.Group);var t=group.Find(b.Name);
-                if(t==null){t=GameObject.CreatePrimitive(PrimitiveType.Cube).transform;t.name=b.Name;t.SetParent(group,false);t.GetComponent<Renderer>().sharedMaterial=AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Art/BlockoutMaterials/"+b.Material+".mat");if(!b.Solid)Object.DestroyImmediate(t.GetComponent<Collider>());}
-                t.localPosition=new Vector3(b.X,b.Y,b.Z);t.localScale=new Vector3(b.Width,b.Height,b.Depth);
+                if(t==null)
+                {
+                    t=GameObject.CreatePrimitive(PrimitiveType.Cube).transform;t.name=b.Name;t.SetParent(group,false);
+                    t.GetComponent<Renderer>().sharedMaterial=AssetDatabase.LoadAssetAtPath<Material>("Assets/_Project/Art/BlockoutMaterials/"+b.Material+".mat");
+                    if(!b.Solid)Object.DestroyImmediate(t.GetComponent<Collider>());
+                }
+                t.localPosition=V(b.X,b.Y,b.Z);t.localScale=V(b.Width,b.Height,b.Depth);
             }
-            foreach(string name in new[]{"Reception Counter","Reception Countertop","Reception Front Panel","Reception Monitor"})
-            {var old=root.Find("Furniture/"+name);if(old!=null){if(old.GetComponentsInChildren<MonoBehaviour>().Length>0)throw new Exception("Unexpected interactive on "+name);Object.DestroyImmediate(old.gameObject);}}
-            var previous=root.Find("Reception Hall");if(previous!=null)Object.DestroyImmediate(previous.gameObject);
-            Create(root);MotelServiceBlockUpdater.RefreshAccidentLights(root);Physics.SyncTransforms();
-            EditorSceneManager.MarkSceneDirty(scene);EditorSceneManager.SaveScene(scene);AssetDatabase.SaveAssets();
-            Directory.CreateDirectory("Logs/ReceptionHall");File.WriteAllText("Logs/ReceptionHall/Update.txt","SAVED: reception 5.84 x 7.04 m inside; south facade -18; existing start/entrance/corridor/arrival points preserved.\n");
-        }
-        public static void Create(Transform root)
-        {
-            if(root.Find("Reception Hall")!=null)throw new Exception("Reception already exists.");Prepare();
-            var room=Node(root,"Reception Hall");room.position=At(0,0,0);
-            ShellFinish(room,root);CreateDesk(room,root);WaitingArea(room,root);BackWall(room,root);EntryDetails(room);
-            foreach(var light in root.Find("Lighting").GetComponentsInChildren<Light>(true))
-                if(light.type!=LightType.Directional&&light.transform.position.x>=0&&light.transform.position.x<=6&&light.transform.position.z< -10.8f&&light.transform.position.z> -18)light.gameObject.SetActive(false);
-            for(int i=0;i<2;i++)CeilingLight(room,new Vector3(1.55f+i*2.8f,2.70f,4.4f));
-            WallLamp(room,new Vector3(5.86f,2.30f,1.0f));
+            var player=scene.GetRootGameObjects().Single(o=>o.GetComponent<FirstPersonController>()!=null);
+            player.transform.position=V(plan.SpawnX,.05f,plan.SpawnZ);
+            var v=new SerializedObject(root.GetComponentInChildren<VadimEvacuee>());
+            var route=v.FindProperty("arrivalRoute");
+            route.GetArrayElementAtIndex(route.arraySize-1).vector3Value=MotelVadimSceneSetup.Counter;
+            v.FindProperty("checkInRoute").GetArrayElementAtIndex(0).vector3Value=MotelVadimSceneSetup.Counter;
+            ((Transform)v.FindProperty("receptionPoint").objectReferenceValue).position=MotelVadimSceneSetup.Counter;
+            v.ApplyModifiedPropertiesWithoutUndo();
+            var entrance=plan.Doors.Single(d=>d.Name=="Main Entrance");
+            MotelServiceDoorGeometry.Configure(root.Find("Doors/Main Entrance"),entrance);
+            var savedKeys=root.GetComponentInChildren<RoomKeysPickup>(true);
+            savedKeys.transform.SetParent(root.Find("Family Episode"),true);
+            Remove(root.Find("Reception Hall"));
+            Assemble(root);
+            MotelServiceBlockUpdater.RefreshAccidentLights(root);
+            Physics.SyncTransforms();
+            EditorSceneManager.MarkSceneDirty(scene);
+            if(!EditorSceneManager.SaveScene(scene))throw new IOException("Could not save MotelBlockout");
             AssetDatabase.SaveAssets();
         }
-        private static void ShellFinish(Transform p,Transform root)
+
+        public static void Create(Transform root){Prepare();Assemble(root);}
+        static void Assemble(Transform root)
         {
-            Box(p,"Beige Tile Floor",new Vector3(3,.012f,3.6f),new Vector3(5.83f,.024f,7.03f),"Tiles",0);
-            Box(p,"Flat Administrator Back Wall",new Vector3(.09f,1.4f,3.6f),new Vector3(.018f,2.78f,7.03f),"Plaster",0);
-            // North wall stops before the existing opening into the service corridor.
-            Box(p,"North Plaster",new Vector3(1.80f,1.4f,7.11f),new Vector3(3.44f,2.78f,.018f),"Plaster",0);
-            void South(float a,float b,float low,float high)=>Box(p,"South Plaster",new Vector3((a+b)/2,(low+high)/2,.09f),new Vector3(b-a,high-low,.018f),"Plaster",0);
-            South(.08f,3.9f,0,2.78f);South(5.5f,5.92f,0,2.78f);South(3.9f,5.5f,0,1.1f);South(3.9f,5.5f,2.2f,2.78f);
-            void East(float a,float b,float low,float high)=>Box(p,"Entrance Plaster",new Vector3(5.91f,(low+high)/2,(a+b)/2),new Vector3(.018f,high-low,b-a),"Plaster",0);
-            East(.08f,1.95f,0,2.78f);East(3.05f,3.65f,0,2.78f);East(5.15f,5.75f,0,2.78f);East(6.85f,7.12f,0,2.78f);
-            foreach(float z in new[]{2.5f,6.3f}){East(z-.55f,z+.55f,0,1.1f);East(z-.55f,z+.55f,2.3f,2.78f);}
-            East(3.65f,5.15f,2.3f,2.78f);
-            Box(p,"West Wood Skirting",new Vector3(.13f,.07f,3.6f),new Vector3(.055f,.11f,7.03f),"Wood");Box(p,"South Wood Skirting",new Vector3(3,.07f,.13f),new Vector3(5.83f,.11f,.055f),"Wood");
-            Box(p,"North Wood Skirting",new Vector3(1.8f,.07f,7.07f),new Vector3(3.44f,.11f,.055f),"Wood");
-            foreach(var segment in new[]{new Vector2(.08f,3.65f),new Vector2(5.15f,7.12f)})Box(p,"Entrance Wood Skirting",new Vector3(5.87f,.07f,(segment.x+segment.y)/2),new Vector3(.055f,.11f,segment.y-segment.x),"Wood");
-            var old=root.Find("Ceilings/Reception Soffit");if(old!=null)Object.DestroyImmediate(old.gameObject);
-            var ceiling=Node(root.Find("Ceilings"),"Reception Soffit");ceiling.position=p.position;
-            Box(ceiling,"Fine Plaster Ceiling",new Vector3(3,2.78f,3.6f),new Vector3(5.84f,.025f,7.04f),"Plaster",0);
-            foreach(float z in new[]{2.5f,6.3f})
+            if(root.Find("Reception Hall")!=null)throw new Exception("Duplicate reception");
+            var room=Node(root,"Reception Hall");
+            var player=root.gameObject.scene.GetRootGameObjects().Single(o=>o.GetComponent<FirstPersonController>()!=null);
+            player.GetComponentInChildren<Camera>().fieldOfView=62;
+            // The capsule's rounded foot adds to the step offset. Keep sills passable without mounting furniture.
+            player.GetComponent<CharacterController>().stepOffset=.065f;
+            Remove(root.Find("Signs/Sign Main Entrance"));
+            Shell(room,root);Entrance(room,root);Waiting(room);WaterCorner(room);WindowScenery(room);
+            DeskFurniture(room,root,out var ledger,out var crt);
+            BackWall(room,root,ledger,crt);
+            foreach(var light in root.Find("Lighting").GetComponentsInChildren<Light>(true))
+                if(light.type!=LightType.Directional && light.transform.position.z< -10.8f &&
+                    light.transform.position.x>=HallWest && light.transform.position.x<=6 && light.transform.position.z>HallSouth)
+                    light.gameObject.SetActive(false);
+            Lamps(room,root);
+            AssetDatabase.SaveAssets();
+        }
+        static void Frame(Batch b,float w,float h,float depth=.046f,float border=.042f,string wood="Wood")
+        {
+            foreach(int i in new[]{-1,1})
             {
-                var frame=Node(p,"Entry Window Wood Surround",new Vector3(5.88f,1.7f,z));frame.localRotation=Quaternion.Euler(0,90,0);Frame(frame,1.19f,1.29f,"Wood");
-                Box(frame,"Cross Mullion",Vector3.zero,new Vector3(1.1f,.035f,.055f),"Wood");Box(frame,"Vertical Mullion",Vector3.zero,new Vector3(.035f,1.2f,.055f),"Wood");
+                b.B(wood,i*(w+border)/2,0,0,border,h+border*2,depth,.008f);
+                b.B(wood,0,i*(h+border)/2,0,w,border,depth,.008f);
+                b.B("WoodEdge",i*(w+.006f)/2,0,-depth/2,.01f,h+.01f,.009f);
+                b.B("WoodEdge",0,i*(h+.006f)/2,-depth/2,w,.01f,.009f);
             }
-            var south=Node(p,"Waiting Area Window Wood Surround",new Vector3(4.7f,1.65f,.12f));south.localRotation=Quaternion.Euler(0,180,0);Frame(south,1.69f,1.19f,"Wood");
-            Box(south,"Window Mullion",Vector3.zero,new Vector3(.04f,1.1f,.055f),"Wood");
         }
-        private static void Frame(Transform p,float width,float height,string mat)
-        {foreach(float x in new[]{-width/2,width/2})Box(p,"Frame Jamb",new Vector3(x,0,0),new Vector3(.055f,height+.055f,.065f),mat);foreach(float y in new[]{-height/2,height/2})Box(p,"Frame Rail",new Vector3(0,y,0),new Vector3(width,.055f,.065f),mat);}
-        private static void CreateDesk(Transform room,Transform root)
+        static void Shell(Transform room,Transform root)
         {
-            Directory.CreateDirectory(Folder+"/Prefabs");
-            var template=(GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(Base+"ReceptionDesk.prefab"));
-            PrefabUtility.UnpackPrefabInstance(template,PrefabUnpackMode.Completely,InteractionMode.AutomatedAction);template.name="Reception Desk";
-            GameObject deskAsset;
-            try
+            var b=new Batch();float w=East-West,d=North-South,xc=(East+West)/2,zc=(North+South)/2;
+            b.B("Tiles",xc,-.003f,zc,w,.014f,d,0);
+            b.B("Plaster",West-.01f,1.4f,zc,.02f,2.8f,d,0);
+            b.B("Plaster",(West+3.6f)/2,1.4f,North+.01f,3.6f-West,2.8f,.02f,0);
+            void Left(float a,float c,float h1=0,float h2=2.8f)=>b.B("Plaster",(a+c)/2,(h1+h2)/2,South-.01f,c-a,h2-h1,.02f,0);
+            Left(West,3.35f);Left(4.95f,East);Left(3.35f,4.95f,0,1.1f);Left(3.35f,4.95f,2.2f);
+            void Front(float a,float c,float h1=0,float h2=2.8f)=>b.B("Plaster",East+.01f,(h1+h2)/2,(a+c)/2,.02f,h2-h1,c-a,0);
+            Front(South,-16.05f);Front(-14.95f,-14.35f);Front(-12.85f,-12.25f);Front(-11.15f,North);
+            Front(-14.35f,-12.85f,2.3f);
+            foreach(float z in new[]{-15.5f,-11.7f}){Front(z-.55f,z+.55f,0,1.1f);Front(z-.55f,z+.55f,2.3f);}
+            foreach(float h in new[]{.065f,.132f})
             {
-                var p=template.transform;Object.DestroyImmediate(p.Find("Guest lip").gameObject);
-                Box(p,"Raised Guest Countertop",new Vector3(0,1.15f,.30f),new Vector3(2.95f,.065f,.46f),"Wood",.016f);
-                Box(p,"Solid Guest Upper Fascia",new Vector3(0,1.073f,.505f),new Vector3(2.86f,.155f,.045f),"Wood",.009f);
-                Box(p,"Leather Writing Pad",new Vector3(0,1.054f,-.20f),new Vector3(1.12f,.010f,.56f),"Leather",.009f);
-                p.Find("Open Guest Register").localPosition=new Vector3(0,1.067f,-.20f);
-                foreach(string pen in new[]{"Blue pen","Pen tip"})p.Find(pen).localPosition+=Vector3.up*.012f;
-                p.Find("Beige desk fan").localPosition=new Vector3(1.04f,1.183f,.24f);
-                var guard=p.Find("Beige desk fan/Fan guard");
-                foreach(Transform bar in guard.Cast<Transform>().Where(t=>t.name.StartsWith("Front guard bar")).ToArray())Object.DestroyImmediate(bar.gameObject);
-                foreach(float radius in new[]{.065f,.12f,.18f,.236f})Ring(guard,"Concentric Guard Wire",new Vector3(0,0,-.056f),radius,.0024f,"Metal",Quaternion.identity);
-                for(int i=0;i<20;i++){float a=i*Mathf.PI*2/20;Vector3 d=new Vector3(Mathf.Cos(a),Mathf.Sin(a),0);Rod(guard,"Radial Guard Wire",d*.06f+Vector3.back*.056f,d*.236f+Vector3.back*.056f,.0024f,"Metal");}
-                p.Find("Aloe in cheap pot").localPosition=new Vector3(-1.08f,1.183f,.24f);
-                p.Find("Guest service bell").localPosition=new Vector3(-.47f,1.183f,.33f);
-                var paper=p.Find("Crumpled guest note");if(paper!=null)paper.localPosition+=new Vector3(-.12f,.067f,.01f);
-                Box(p,"Guest Toe Plinth",new Vector3(0,.055f,.45f),new Vector3(2.80f,.105f,.075f),"Wood");
-                for(int i=0;i<3;i++)
+                float a=h>.1f?.019f:.121f;
+                b.B("DarkOak",xc,h,South+.02f,w,a,.04f);
+                b.B("DarkOak",(West+3.6f)/2,h,North-.02f,3.6f-West,a,.04f);
+                b.B("DarkOak",West+.02f,h,zc,.04f,a,d);
+                b.B("DarkOak",East-.02f,h,(South-14.35f)/2,.04f,a,-14.35f-South);
+                b.B("DarkOak",East-.02f,h,-11.875f,.04f,a,1.95f);
+            }
+            // Keep the edge falloff on the room side of the skirting.
+            void Skirting(Vector3 end,Vector3 along,Vector3 inward)
+            {
+                b.Grid("Contact",1,1,(u,v)=>end+along*u+inward*v+Vector3.up*.005f,
+                    (u,v)=>Vector3.up,(u,v)=>new Vector2(.64f+.36f*v,.5f),true);
+            }
+            Skirting(V(West,0,South),V(0,0,d),V(.42f,0,0));
+            Skirting(V(East,0,North),V(0,0,-1.95f),V(-.34f,0,0));
+            Skirting(V(East,0,South),V(0,0,4.15f),V(-.34f,0,0));
+            Skirting(V(West,0,South),V(w,0,0),V(0,0,.4f));
+            Skirting(V(West,0,North),V(3.6f-West,0,0),V(0,0,-.4f));
+            b.B("DarkOak",3.55f,1.4f,North-.023f,.115f,2.8f,.096f);
+            b.B("DarkOak",5.856f,1.4f,North-.023f,.103f,2.8f,.096f);
+            b.B("Wood",4.76f,2.688f,North-.023f,2.28f,.213f,.096f);
+            b.Save(room,"Warm lobby shell");
+            Remove(root.Find("Ceilings/Reception Soffit"));
+            var top=new Batch(); top.B("Plaster",xc,2.792f,zc,w,.016f,d,0);
+            top.Save(root.Find("Ceilings"),"Reception Soffit");
+            foreach(var opening in MotelBlockoutPlan.Create().Windows.Where(a=>a.Name.StartsWith("Reception")))
+            {
+                var glass=root.Find("Windows/"+opening.Name+" Glass");
+                glass.GetComponent<Renderer>().sharedMaterial=Material("Rain");
+                glass.GetComponent<Renderer>().shadowCastingMode=ShadowCastingMode.Off;
+                // Keep the solid frame colliders. Cover the old proxy with rebated wood on both sides.
+                foreach(Transform segment in glass.parent)
+                    if(segment.name.StartsWith(opening.Name+" ")&&segment!=glass)segment.GetComponent<Renderer>().enabled=false;
+                Window(room,glass.position,opening.AlongZ?90:180,opening.Width,opening.TopHeight-opening.SillHeight,
+                    !opening.AlongZ?"Lounge":opening.Z< -13?"South":"North");
+            }
+        }
+
+        static void Window(Transform room,Vector3 pos,float yaw,float w,float h,string id)
+        {
+            var b=new Batch();
+            Frame(b,w-.12f,h-.12f,.189f,.066f,"Wood");
+            b.B("Wood",0,0,0,.063f,h-.114f,.126f);
+            b.B("WoodEdge",0,-h/2-.022f,-.114f,w+.19f,.048f,.255f,.011f);
+            for(int side=-1;side<=1;side+=2)
+            {
+                float cw=w*.5f-.098f, cx=side*(w*.25f-.014f);
+                b.At(V(cx,0,0),Quaternion.identity,()=>Frame(b,cw-.054f,h-.182f,.107f,.029f,"Wood"));
+                foreach(int face in new[]{-1,1})
                 {
-                    var panel=Node(p,"Decorative Guest Panel "+i,new Vector3((i-1)*.88f,.54f,.444f));
-                    Box(panel,"Recessed Field",Vector3.zero,new Vector3(.80f,.73f,.025f),"Wood");
-                    foreach(float x in new[]{-.40f,.40f})Box(panel,"Panel Moulding",new Vector3(x,0,.023f),new Vector3(.034f,.76f,.03f),"WoodEdge");
-                    foreach(float y in new[]{-.37f,.37f})Box(panel,"Panel Moulding",new Vector3(0,y,.023f),new Vector3(.80f,.034f,.03f),"WoodEdge");
+                    float z=face*.014f;
+                    b.B("Rubber",cx,h/2-.093f,z,cw-.053f,.009f,.014f);
+                    b.B("Rubber",cx,-h/2+.093f,z,cw-.053f,.009f,.014f);
+                    foreach(int edge in new[]{-1,1})
+                        b.B("Rubber",cx+edge*(cw-.062f)*.5f,0,z,.009f,h-.18f,.014f);
                 }
-                // Open shelf beneath the raised counter, leaving the original leg opening free.
-                foreach(float x in new[]{-.88f,0,.88f})Box(p,"Shelf Divider",new Vector3(x,1.10f,.27f),new Vector3(.028f,.10f,.36f),"Wood");
-                Phone(p);deskAsset=PrefabUtility.SaveAsPrefabAsset(template,Folder+"/Prefabs/ReceptionDesk.prefab");
-            }finally{Object.DestroyImmediate(template);}
-            var desk=(GameObject)PrefabUtility.InstantiatePrefab(deskAsset);desk.name="Reception Desk";desk.transform.SetParent(room,false);desk.transform.SetPositionAndRotation(DeskPosition,DeskRotation);
-            var seat=(GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(Base+"OfficeChair.prefab"));seat.name="Reception Office Chair";seat.transform.SetParent(room,false);seat.transform.SetPositionAndRotation(new Vector3(1.90f,0,-13.0f),Quaternion.Euler(0,-75,0));
-            seat.transform.Find("Upholstered back").gameObject.SetActive(false);Box(seat.transform,"High Reception Chair Back",new Vector3(0,.90f,.23f),new Vector3(.52f,.70f,.12f),"BlackFabric",.045f);
-            var register=root.GetComponentInChildren<GuestRegister>(true);var book=desk.transform.Find("Open Guest Register");
-            foreach(Transform child in register.transform.Cast<Transform>().ToArray())Object.DestroyImmediate(child.gameObject);
-            register.transform.SetPositionAndRotation(book.position,book.rotation);
-            var hit=register.GetComponent<BoxCollider>();if(hit==null)hit=register.gameObject.AddComponent<BoxCollider>();hit.center=new Vector3(0,.027f,0);hit.size=new Vector3(.76f,.065f,.46f);
-            var clock=root.Find("Time Loop/Reception Clock");clock.SetPositionAndRotation(DeskPosition+DeskRotation*new Vector3(-.62f,1.2275f,-.06f),DeskRotation);clock.localScale=Vector3.one*.5f;clock.Find("Clock Stand").gameObject.SetActive(true);clock.Find("Clock Housing").GetComponent<Renderer>().sharedMaterial=Material("DarkMetal");
-            var keys=root.GetComponentInChildren<RoomKeysPickup>(true);foreach(Transform child in keys.transform.Cast<Transform>().ToArray())Object.DestroyImmediate(child.gameObject);
-            keys.transform.SetPositionAndRotation(DeskPosition+DeskRotation*new Vector3(.76f,1.055f,-.28f),DeskRotation);
-            var keyHit=keys.GetComponent<BoxCollider>();if(keyHit==null)keyHit=keys.gameObject.AddComponent<BoxCollider>();keyHit.center=new Vector3(0,.025f,0);keyHit.size=new Vector3(.27f,.065f,.17f);
-            var visual=Node(keys.transform,"Actual Duplicate Key Set");Ring(visual,"Key Ring",new Vector3(-.055f,.021f,0),.032f,.004f,"Metal",Quaternion.Euler(90,0,0));
-            foreach(float z in new[]{-.024f,.026f}){Rod(visual,"Real Key",new Vector3(-.02f,.02f,z),new Vector3(.09f,.02f,z),.006f,"Gold");Box(visual,"Key Teeth",new Vector3(.07f,.02f,z+.012f),new Vector3(.032f,.011f,.02f),"Gold");}
-            Box(visual,"Room Tag",new Vector3(.025f,.012f,-.055f),new Vector3(.08f,.015f,.04f),"GreenBinder");
+                // Visible sash pins and a small closing lever on the opening light.
+                if(side>0)
+                {
+                    float x=w*.5f-.067f;
+                    foreach(float y in new[]{h*.31f,-h*.31f})
+                    {
+                        b.Line("DarkMetal",.008f,V(x,y-.04f,-.063f),V(x,y+.04f,-.063f));
+                        b.Hoop("BrassPlate",V(x,y,-.063f),.008f,.002f,true);
+                    }
+                    b.B("DarkMetal",.054f,0,-.061f,.029f,.083f,.017f);
+                    b.Cable("Metal",.009f,V(.054f,.015f,-.065f),V(.054f,.015f,-.111f),V(.054f,-.085f,-.113f));
+                }
+            }
+            b.Save(room,id+" rainy window",pos,yaw);
         }
-        private static void Phone(Transform p)
+        static void Picture(Transform room,int id,Vector3 at,float yaw,float width)
         {
-            var phone=Node(p,"Wired Reception Phone",new Vector3(.54f,1.214f,.29f));phone.localRotation=Quaternion.Euler(0,8,0);
-            Box(phone,"Yellowed Telephone Base",Vector3.zero,new Vector3(.28f,.055f,.21f),"Plastic",.014f);
-            for(int r=0;r<4;r++)for(int c=0;c<3;c++)Box(phone,"Dial Key",new Vector3(.02f+c*.024f,.034f,-.05f+r*.028f),new Vector3(.019f,.009f,.021f),"Paper",.003f);
-            Box(phone,"Receiver Bridge",new Vector3(-.067f,.064f,0),new Vector3(.045f,.043f,.18f),"Plastic",.016f);
-            foreach(float z in new[]{-.08f,.08f})Box(phone,"Receiver Earpiece",new Vector3(-.067f,.060f,z),new Vector3(.074f,.055f,.06f),"Plastic",.016f);
-            var points=new Vector3[40];for(int i=0;i<points.Length;i++){float t=i/(float)(points.Length-1);points[i]=new Vector3(-.17f+Mathf.Sin(t*14*Mathf.PI)*.014f,.004f+Mathf.Cos(t*14*Mathf.PI)*.009f,-.075f+t*.20f);}Cord(phone,"Coiled Handset Cord",points,.003f,"Rubber");
+            float height=width*.66f;
+            var b=new Batch();Frame(b,width,height,.042f,.032f,"DarkOak");
+            b.B("Paper",0,0,0,width,height,.019f);
+            b.Print("Landscape"+id,0,0,-.010f,width-.034f,height-.034f);
+            b.Save(room,"Landscape "+id,at,yaw);
         }
-        private static void WaitingArea(Transform room,Transform root)
+        static void Entrance(Transform room,Transform root)
         {
-            // Reuse the office's own primitive-built furniture; clone components/material references, never modify the office.
-            var source=root.Find("Manager Office/Worn Two Seat Sofa");var sofa=Object.Instantiate(source.gameObject,room).transform;sofa.name="Waiting Sofa";sofa.localPosition=new Vector3(2.80f,0,.59f);sofa.localRotation=Quaternion.Euler(0,180,0);
-            var table=Node(room,"Waiting Coffee Table",new Vector3(2.80f,0,1.66f));Box(table,"Thick Low Top",new Vector3(0,.46f,0),new Vector3(1.1f,.055f,.58f),"Wood",.014f);
-            foreach(float x in new[]{-.45f,.45f})foreach(float z in new[]{-.20f,.20f})Box(table,"Short Wooden Leg",new Vector3(x,.24f,z),new Vector3(.055f,.43f,.055f),"Wood");Solid(table,new Vector3(0,.255f,0),new Vector3(1.10f,.49f,.58f));
-            for(int i=0;i<3;i++){var magazine=Node(table,"Waiting Magazine",new Vector3(-.23f+i*.23f,.495f+i*.012f,Mathf.Sin(i)*.025f));magazine.localRotation=Quaternion.Euler(0,i*9-8,0);Box(magazine,"Paper Block",Vector3.zero,new Vector3(.24f,.014f,.31f),"Paper");Box(magazine,"Muted Cover",new Vector3(0,.009f,0),new Vector3(.245f,.003f,.315f),i%2==0?"BlueBinder":"RedBinder");Box(magazine,"Cover Photo",new Vector3(0,.011f,.045f),new Vector3(.20f,.001f,.14f),"GreenBinder",0);}
-            var plant=Object.Instantiate(root.Find("Manager Office/Window Potted Plant").gameObject,room).transform;plant.name="Waiting Potted Plant";plant.localPosition=new Vector3(5.43f,0,.65f);plant.localRotation=Quaternion.Euler(0,35,0);
-            var coat=Node(room,"Simple Coat Rack",new Vector3(2.55f,1.62f,.13f));coat.localRotation=Quaternion.Euler(0,180,0);Box(coat,"Wood Wall Strip",Vector3.zero,new Vector3(.86f,.16f,.035f),"Wood");
-            for(int i=0;i<4;i++){float x=-.30f+i*.20f;Cord(coat,"Double Coat Hook",new[]{new Vector3(x,-.03f,-.02f),new Vector3(x,-.08f,-.08f),new Vector3(x,-.02f,-.13f),new Vector3(x,.11f,-.11f)},.009f,"DarkMetal");}
+            var hinge=root.Find("Doors/Main Entrance");
+            Remove(hinge.Find("Entrance leaf detail"));
+            var panel=hinge.GetComponentInChildren<BoxCollider>().transform;
+            panel.GetComponent<Renderer>().sharedMaterial=Material("DarkOak");
+            foreach(string n in new[]{"Door Handle","Inside Handle"})if(hinge.Find(n)!=null)hinge.Find(n).gameObject.SetActive(false);
+            var b=new Batch();
+            foreach(int i in new[]{-1,1})
+            {
+                b.At(V(panel.localPosition.x,1.14f,panel.localPosition.z+i*(panel.localScale.z/2+.002f)),Q(0,i<0?0:180),()=>{
+                    b.B("Wood",0,0,0,1.374f,2.207f,.01f);
+                    Frame(b,1.26f,2.08f,.021f,.043f,"DarkOak");
+                    float x=i<0?.524f:-.524f;
+                    b.B("Metal",x,-.152f,-.018f,.068f,.226f,.034f,.012f);
+                    b.Orb("Ink",V(x,-.207f,-.036f),.018f,.031f,.008f);
+                    b.Line("Metal",.015f,V(x,-.105f,-.028f),V(x,-.105f,-.091f),V(x+i*.15f,-.105f,-.091f));
+                    b.Orb("Gold",V(0,.35f,-.01f),.032f,.032f,.015f);
+                });
+            }
+            // The moving half of each butt hinge is attached to the exterior face of the leaf.
+            var jamb=new Batch();
+            float pinZ=hinge.localPosition.x-6, pinX=-panel.localPosition.x;
+            foreach(float h in new[]{.33f,1.14f,1.96f})
+            {
+                b.B("Metal",.023f,h,-.0027f,.038f,.129f,.004f,.001f);
+                jamb.B("Metal",pinX-.021f,h,pinZ-.0027f,.035f,.129f,.004f,.001f);
+                for(int knuckle=-2;knuckle<=2;knuckle++)
+                {
+                    bool moving=knuckle%2!=0;
+                    var half=moving?b:jamb;
+                    float y=h+knuckle*.026f;
+                    var axis=V(moving?0:pinX,y,moving?0:pinZ);
+                    half.Turn("Metal",axis,18,(-.0126f,0),(-.0126f,.0095f),(.0126f,.0095f),(.0126f,0));
+                }
+                jamb.Line("DarkMetal",.0059f,V(pinX,h-.066f,pinZ),V(pinX,h+.066f,pinZ));
+                foreach(float dy in new[]{-.047f,0,.047f})
+                {
+                    b.Orb("DarkMetal",V(.03f,h+dy,-.0006f),.006f,.006f,.003f);
+                    jamb.Orb("DarkMetal",V(pinX-.026f,h+dy,pinZ-.0006f),.006f,.006f,.003f);
+                }
+            }
+            b.Save(hinge,"Entrance leaf detail");
+            b=jamb;
+            foreach(int i in new[]{-1,1})
+            {
+                b.B("DarkOak",i*.730f,1.14f,-.010f,.040f,2.28f,.192f,.0015f);
+                b.B("Wood",i*.761f,1.16f,-.126f,.091f,2.32f,.048f,.009f);
+                // Rebate hides the light leak when shut. The outside edge stops short of the hinge axis.
+                b.B("Wood",i*.700f,1.14f,-.016f,.020f,2.28f,.033f,.001f);
+                b.B("Rubber",i*.7f,1.14f,.002f,.011f,2.28f,.003f,0);
+            }
+            b.B("DarkOak",0,2.281f,0,1.55f,.038f,.21f);
+            b.B("Wood",0,2.311f,-.126f,1.61f,.083f,.048f);
+            b.B("Wood",0,2.253f,-.016f,1.383f,.02f,.033f);
+            b.B("Metal",0,.008f,0,1.45f,.016f,.18f);
+            Solid(Node(room,"Entry threshold",V(6,.008f,-13.6f),90),Vector3.zero,V(1.45f,.016f,.18f));
+            Runner(room);
+            b.B("Rubber",0,.008f,-.84f,1.59f,.008f,1.13f,.003f);
+            b.B("Seam",0,.013f,-.84f,1.557f,.007f,1.097f,.003f);
+            b.B("Mat",0,.0165f,-.84f,1.522f,.011f,1.06f,.005f);
+            for(int j=0;j<2;j++)
+            {
+                float x=.766f+.007f*j,z=.535f+.007f*j;
+                b.Line("Bag",.002f,V(x,.017f,-.84f-z),V(-x,.017f,-.84f-z),V(-x,.017f,-.84f+z),V(x,.017f,-.84f+z),V(x,.017f,-.84f-z));
+            }
+            const float sw=-1.071f;
+            b.B("Plastic",sw,1.121f,-.112f,.096f,.12f,.026f,.009f);
+            b.B("Ink",sw,1.121f,-.126f,.068f,.087f,.006f);
+            b.At(V(sw,1.121f,-.133f),Q(-6),()=>b.B("Ivory",0,0,0,.061f,.079f,.012f));
+            b.Save(room,"Entry casing and threshold",V(6,0,-13.6f),90);
+            b=new Batch();Frame(b,.565f,.758f);
+            b.Print("HouseRules",0,0,-.009f,.565f,.758f);
+            b.Save(room,"House rules",V(East-.033f,1.56f,-16.75f),90);
+            b=new Batch();
+            b.B("DarkOak",0,0,0,.96f,.177f,.047f,.012f);
+            for(int i=0;i<5;i++)
+            {
+                float x=(i-2)*.185f;
+                b.B("Metal",x,0,-.032f,.04f,.092f,.022f);
+                b.Line("DarkMetal",.011f,V(x,.11f,-.099f),V(x,.08f,-.09f),V(x,.04f,-.036f),V(x,-.059f,-.045f),V(x,-.076f,-.096f),V(x,-.04f,-.112f));
+                b.Orb("Gold",V(x,.113f,-.099f),.029f,.029f,.029f);
+            }
+            b.Save(room,"Five coat hooks",V(1.09f,1.68f,South+.026f),180);
+            b=new Batch();
+            for(int i=-5;i<=5;i++)
+            {
+                b.B("Radiator",.084f*i,0,0,.062f,.63f,.126f,.024f);
+                b.B("Radiator",.084f*i,0,-.074f,.046f,.592f,.028f,.013f);
+            }
+            foreach(int i in new[]{-1,1})b.Line("Metal",.023f,V(-.54f,.24f*i,.18f),V(-.54f,.24f*i,0),V(.54f,.24f*i,0),V(.54f,.24f*i,.18f));
+            var radiator=b.Save(room,"Section radiator",V(East-.147f,.538f,-11.7f),90);
+            var sideRadiator=Object.Instantiate(radiator,room,false);
+            sideRadiator.name="Waiting room radiator";
+            Place(sideRadiator,V(1.11f,.493f,South+.147f),180);
+            foreach(var r in new[]{radiator,sideRadiator})Solid(r,V(0,0,0),V(.975f,.63f,.18f));
+            Picture(room,0,V(2.36f,1.69f,South+.031f),180,.78f);
+            Picture(room,1,V(West+.03f,1.94f,-12.27f),-90,.77f);
+            Picture(room,2,V(West+.03f,1.34f,-12.25f),-90,.52f);
+            Picture(room,3,V(1.88f,1.65f,North-.033f),0,.86f);
+            Picture(room,4,V(East-.033f,1.68f,-17.84f),90,.65f);
+            b=new Batch();
+            foreach(float x in new[]{-.055f,.055f})
+            {
+                b.B("Plastic",x,0,0,.1f,.10f,.025f);
+                foreach(int i in new[]{-1,1})b.Orb("Ink",V(x+.012f*i,0,-.013f),.008f,.008f,.006f);
+            }
+            b.Save(room,"Wall sockets",V(.21f,.31f,South+.016f),180);
         }
-        private static void BackWall(Transform room,Transform root)
+
+        static void BackWall(Transform room,Transform root,Renderer ledger,Renderer crt)
         {
-            var dresser=Node(room,"Low Administrator Cabinet",new Vector3(.41f,0,4.40f));dresser.localRotation=Quaternion.Euler(0,-90,0);
-            Box(dresser,"Cabinet Body",new Vector3(0,.40f,0),new Vector3(2.75f,.74f,.52f),"Wood");Box(dresser,"Working Top",new Vector3(0,.80f,0),new Vector3(2.86f,.06f,.59f),"Wood",.012f);
-            for(int i=0;i<3;i++){float x=(i-1)*.89f;Box(dresser,"Drawer Front",new Vector3(x,.63f,-.28f),new Vector3(.84f,.18f,.035f),"Wood");Handle(dresser,new Vector3(x,.65f,-.312f),.14f);Box(dresser,"Lower Door",new Vector3(x,.30f,-.28f),new Vector3(.84f,.44f,.035f),"Wood");Handle(dresser,new Vector3(x,.44f,-.312f),.12f);}
-            Solid(dresser,new Vector3(0,.43f,0),new Vector3(2.86f,.80f,.59f));
-            var sign=Node(room,"Administrator Sign",new Vector3(.14f,2.25f,4.4f));sign.localRotation=Quaternion.Euler(0,-90,0);Box(sign,"Cream Plaque",Vector3.zero,new Vector3(1.50f,.25f,.025f),"Paper");Frame(sign,1.55f,.29f,"Wood");Label(sign,"Администратор",Vector3.back*.017f,1.40f,.16f);
-            var keys=Node(room,"Decorative Key Board",new Vector3(.145f,1.65f,4.4f));keys.localRotation=Quaternion.Euler(0,-90,0);Box(keys,"Wooden Back",Vector3.zero,new Vector3(1.62f,.88f,.05f),"Wood");Frame(keys,1.69f,.95f,"WoodEdge");
+            Credenza(room);
+            BuildPaper(root);
+            var board=Node(room,"Key rack",V(West+.062f,1.564f,-13.74f),-90);
+            var b=new Batch();
+            Frame(b,1.67f,.99f,.115f,.047f,"DarkOak");
+            b.B("DarkOak",0,0,.014f,1.67f,.99f,.03f);
+            b.B("Wood",0,0,-.05f,1.662f,.026f,.106f);
+            foreach(float y in new[]{-.487f,.487f})b.B("Wood",0,y,-.051f,1.682f,.024f,.111f);
+            for(int i=-2;i<=2;i++)b.B("Wood",i*.412f,0,-.044f,.022f,.963f,.093f);
+            b.At(V(0,.633f,0),Quaternion.identity,()=> {
+                b.B("Wood",0,0,.023f,.507f,.158f,.071f,.01f);
+                b.Print("OfficeSign",0,0,-.015f,.469f,.132f);
+                foreach(int end in new[]{-1,1})b.Orb("Metal",V(end*.217f,0,-.017f),.01f,.01f,.007f);
+            });
+            var keys=new GameObject[8];Transform master=null;
+            var book=root.GetComponentInChildren<GuestRegister>(true);
+            ReceptionKey pickup=null;
             for(int i=0;i<8;i++)
             {
-                float x=-.60f+(i%4)*.40f,y=i<4?.21f:-.23f;
-                Label(keys,(i+1).ToString(),new Vector3(x,y+.09f,-.035f),.15f,.12f,new Color(.87f,.78f,.56f));
-                Cord(keys,"Fixed Hook",new[]{new Vector3(x,y,-.03f),new Vector3(x,y-.035f,-.08f),new Vector3(x,y,-.105f)},.005f,"Gold");
-                if(new[]{0,2,4,5}.Contains(i)){Ring(keys,"Non-interactive Decorative Key",new Vector3(x,y-.045f,-.10f),.021f,.003f,"Gold",Quaternion.identity);Rod(keys,"Key Shaft",new Vector3(x,y-.065f,-.10f),new Vector3(x,y-.16f,-.10f),.005f,"Gold");Box(keys,"Key Bit",new Vector3(x+.012f,y-.14f,-.10f),new Vector3(.025f,.017f,.009f),"Gold");}
+                float x=(i%4-1.5f)*.412f, y=i<4?.259f:-.234f;
+                b.B("Wood",x,y-.007f,-.01f,.386f,.452f,.018f);
+                b.B("BrassPlate",x,y+.145f,-.026f,.154f,.111f,.013f,.006f);
+                foreach(int side in new[]{-1,1})b.Orb("Metal",V(x+side*.062f,y+.145f,-.033f),.01f,.01f,.006f);
+                b.Orb("BrassPlate",V(x,y+.027f,-.021f),.046f,.046f,.016f);
+                b.Cable("Gold",.006f,V(x,y+.027f,-.021f),V(x,y+.019f,-.072f),V(x,y+.019f,-.093f),V(x,y+.047f,-.098f));
+                var number=Node(board,"Hook "+(i+1),V(x,y+.145f,-.035f));
+                MotelLoopSceneSetup.Text(number,"Enamel number",(i+1).ToString(),.088f,.081f,new Color(.11f,.07f,.04f));
+                var slot=Node(board,"Room "+(i+1),V(x,y-.017f,-.074f));
+                if(i==1)pickup=slot.gameObject.AddComponent<ReceptionKey>();
+                if(master==null)
+                {
+                    var k=new Batch();KeyModel(k);
+                    master=k.Save(slot,"Brass room key");
+                    keys[i]=master.gameObject;
+                }
+                else keys[i]=Object.Instantiate(master.gameObject,slot,false);
+                keys[i].name="Key "+(i+1);
             }
-            var map=root.GetComponentInChildren<MotelFloorPlan>(true).transform;map.SetPositionAndRotation(new Vector3(.14f,1.70f,-15.57f),Quaternion.Euler(0,-90,0));
-            map.Find("Plan Board").GetComponent<Renderer>().sharedMaterial=Material("Paper");var old=map.Find("Reception Wood Frame");if(old!=null)Object.DestroyImmediate(old.gameObject);Frame(Node(map,"Reception Wood Frame"),1.23f,.88f,"Wood");
-            var rules=Node(room,"Rules and Prices Sheet",new Vector3(.14f,1.75f,5.95f));rules.localRotation=Quaternion.Euler(0,-90,0);Box(rules,"Paper",Vector3.zero,new Vector3(.54f,.71f,.012f),"Paper");Label(rules,"ПРАВИЛА\nИ ЦЕНЫ",new Vector3(0,.22f,-.011f),.46f,.13f);for(int i=0;i<9;i++)Box(rules,"Unwritten Printed Rule",new Vector3(-.025f,.08f-i*.037f,-.009f),new Vector3(.37f+(i%2)*.06f,.004f,.003f),"Metal",0);
+            b.Save(board,"Hooks and cabinet");
+            var hit=Solid(pickup.transform,V(0,-.048f,0),V(.179f,.28f,.082f));
+            pickup.Configure(root.GetComponentInChildren<VadimEvacuee>(true),book,keys,hit,
+                ledger,Material("Ledger1"),crt,Material("Terminal1"));
+            SpareKeys(room,root);
+            EditorUtility.SetDirty(book);
+            EditorUtility.SetDirty(root.GetComponentInChildren<VadimEvacuee>(true));
         }
-        private static void EntryDetails(Transform room)
+        static void KeyModel(Batch b)
         {
-            Box(room,"Dark Entrance Mat",new Vector3(5.13f,.031f,4.4f),new Vector3(1.16f,.018f,1.42f),"Mat",.006f);
-            var board=Node(room,"Lobby Notice Board",new Vector3(5.86f,1.65f,1.0f));board.localRotation=Quaternion.Euler(0,90,0);Box(board,"Cork",Vector3.zero,new Vector3(.80f,.72f,.035f),"Cork");Frame(board,.85f,.77f,"Wood");
-            for(int i=0;i<3;i++){float x=(i-1)*.23f,y=i%2==0?.06f:-.12f;Box(board,"Pinned Notice",new Vector3(x,y,-.024f),new Vector3(.19f,.29f,.006f),"Paper",0);Ball(board,"Pin",new Vector3(x,y+.12f,-.03f),Vector3.one*.012f,"DarkMetal");for(int line=0;line<5;line++)Box(board,"Neutral Notice Lines",new Vector3(x,y+.06f-line*.03f,-.029f),new Vector3(.13f,.003f,.001f),"Metal",0);}
-            var trim=Node(room,"Main Entrance Wood Trim",new Vector3(5.87f,1.16f,4.4f));trim.localRotation=Quaternion.Euler(0,90,0);
-            foreach(float x in new[]{-.77f,.77f})Box(trim,"Door Jamb",new Vector3(x,0,0),new Vector3(.065f,2.32f,.075f),"Wood");Box(trim,"Door Header",new Vector3(0,1.15f,0),new Vector3(1.60f,.065f,.075f),"Wood");
+            b.Hoop("Gold",Vector3.zero,.041f,.0036f);
+            b.At(V(0,-.065f,0),Q(0,27,-4),()=>{
+                b.Hoop("Gold",Vector3.zero,.028f,.009f);
+                b.B("Gold",0,-.072f,0,.018f,.099f,.012f);
+                b.B("Gold",0,-.044f,0,.042f,.013f,.016f);
+                b.B("Worn",-.003f,-.081f,-.006f,.003f,.075f,.002f,0);
+                for(int j=0;j<4;j++)b.B("Gold",.012f,-.114f+j*.011f,0,j%2==0?.026f:.017f,.009f,.009f,.001f);
+            });
         }
-        private static void Label(Transform p,string text,Vector3 at,float width,float height,Color? color=null)
-        {var t=Node(p,"Plaque Text",at);MotelLoopSceneSetup.Text(t,"Text",text,width,height,color??new Color(.15f,.12f,.08f));}
-        private static void CeilingLight(Transform p,Vector3 at)
+
+        static Light Bulb(Transform parent,Vector3 at,float intensity,float range,Color tint,bool shadow)
         {
-            var t=Node(p,"Warm Ceiling Fixture",at);Rod(t,"Metal Mount",new Vector3(0,.015f,0),new Vector3(0,.045f,0),.19f,"Metal");Ball(t,"Frosted Bowl",new Vector3(0,-.045f,0),new Vector3(.35f,.15f,.35f),"Tube");Light(t,new Vector3(0,-.18f,0),2.2f,6.5f);
+            var t=Node(parent,"Warm pool",at);
+            var l=t.gameObject.AddComponent<Light>();l.type=LightType.Point;l.color=tint;
+            l.intensity=intensity;l.range=range;l.shadowStrength=.65f;l.shadowBias=.028f;l.shadowNormalBias=.21f;
+            l.shadows=shadow?LightShadows.Soft:LightShadows.None;
+            l.shadowResolution=LightShadowResolution.Medium;
+            t.gameObject.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalLightData>();
+            return l;
         }
-        private static void WallLamp(Transform p,Vector3 at)
+        static void Lamps(Transform room,Transform root)
         {
-            var t=Node(p,"Warm Wall Sconce",at);Box(t,"Wall Mount",Vector3.zero,new Vector3(.04f,.20f,.13f),"Gold");Ball(t,"Frosted Shade",new Vector3(-.07f,.01f,0),new Vector3(.16f,.18f,.17f),"Tube");Light(t,new Vector3(-.18f,0,0),.55f,2.8f);
+            var ceiling=root.Find("Ceilings/Reception Soffit");
+            var b=new Batch();b.Turn("DarkMetal",Vector3.zero,40,(-.095f,0),(-.095f,.177f),(-.077f,.198f),(-.06f,.2f),(-.055f,.17f),(-.035f,.17f),(-.028f,.228f),(0,.228f),(0,0));
+            b.Turn("Tube",Vector3.zero,40,(-.184f,0),(-.179f,.06f),(-.153f,.131f),(-.125f,.162f),(-.094f,.177f));
+            b.Hoop("Gold",V(0,-.085f,0),.194f,.006f,true);
+            b.Orb("DarkMetal",V(0,-.181f,0),.055f,.024f,.055f);
+            var master=b.Save(ceiling,"Frosted ceiling bowl");
+            int idx=0;
+            // Each bowl is centred on its quarter of the finished hall.
+            foreach(float u in new[]{.25f,.75f})foreach(float v in new[]{.25f,.75f})
+            {
+                Vector3 p=V(Lerp(West,East,u),2.781f,Lerp(South,North,v));
+                var fixture=idx==0?master:Object.Instantiate(master,ceiling,false);
+                fixture.localPosition=p;
+                var light=Bulb(room,p+V(0,-.254f,0),2.75f,6.35f,new Color(1,.80f,.58f),true);
+                light.name="Ceiling light "+(++idx);
+                light.type=LightType.Spot;
+                light.spotAngle=150;light.innerSpotAngle=104;
+                light.transform.localRotation=Q(90);
+                light.shadowStrength=.53f;
+                var spill=Bulb(room,p+V(0,-.705f,0),.46f,3.8f,light.color,false);
+                spill.name="Ceiling bounce "+idx;
+            }
+            b=new Batch();b.Orb("DarkMetal",Vector3.zero,.056f,.262f,.256f);
+            b.Orb("Tube",V(-.065f,0,0),.208f,.173f,.238f);
+            b.Hoop("Gold",V(-.068f,.005f,0),.122f,.012f,true);
+            b.Save(room,"Glass wall light",V(East-.018f,2.22f,-16.75f));
+            Bulb(room,V(East-.38f,2.21f,-16.75f),.48f,2.45f,new Color(1,.74f,.51f),false);
         }
-        private static void Light(Transform p,Vector3 at,float intensity,float range)
-        {var l=Node(p,"Warm Light",at).gameObject.AddComponent<Light>();l.type=LightType.Point;l.color=new Color(1,.84f,.66f);l.intensity=intensity;l.range=range;l.shadows=LightShadows.Soft;l.shadowResolution=UnityEngine.Rendering.LightShadowResolution.Low;l.gameObject.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalLightData>();}
     }
 }

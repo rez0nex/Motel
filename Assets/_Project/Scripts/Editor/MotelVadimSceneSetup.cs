@@ -7,7 +7,7 @@ namespace Motel.Editor
     public static class MotelVadimSceneSetup
     {
         public static Vector3 Spawn => At(10, -13.6f);
-        public static Vector3 Counter => At(4.05f, -13.6f);
+        public static Vector3 Counter => At(MotelBlockoutPlan.DeskX + 1.02f, -13.6f);
         public static Vector3 RoomPosition(MotelGuestRoomModule.Layout room) => At(room.X(3), room.Z(4));
         public static Vector3[] ArrivalRoute() => new[] { At(8, -13.6f), At(4.8f, -13.6f), Counter };
         public static Vector3[] CheckInRoute(MotelGuestRoomModule.Layout room) => new[]

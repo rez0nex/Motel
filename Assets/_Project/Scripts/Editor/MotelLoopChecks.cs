@@ -124,7 +124,8 @@ namespace Motel.Editor
                     Vector3.Distance(node.localScale, new Vector3(box.Width, box.Height, box.Depth)) < 0.001f,
                     "Saved scene differs from generator: " + box.Name);
                 Require((node.GetComponent<BoxCollider>() != null) == box.Solid, "Collider differs: " + box.Name);
-                string expectedMaterial = box.Name.StartsWith("Linen Exterior Window") ?
+                string expectedMaterial = box.Name.StartsWith("Reception") && box.Name.EndsWith(" Glass") ? "Rain" :
+                    box.Name.StartsWith("Linen Exterior Window") ?
                     box.Name.EndsWith("Glass") ? "Frost" : "Steel" : box.Name.StartsWith("Office Exterior Window") ?
                     box.Name.EndsWith("Glass") ? "OfficeGlass" : "Metal" : box.Material;
                 Require(node.GetComponent<MeshRenderer>().sharedMaterial.name == expectedMaterial, "Material differs: " + box.Name);
