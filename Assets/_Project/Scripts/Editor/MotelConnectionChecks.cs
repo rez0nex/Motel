@@ -47,7 +47,7 @@ namespace Motel.Editor
                 wardrobe.transform.position = start; Physics.SyncTransforms();
                 Require(Blocked(new Vector3(19.8f, 0.05f, -5.53f+MotelBlockoutPlan.ResidentialZ), new Vector3(22.35f, 0.05f, -5.53f+MotelBlockoutPlan.ResidentialZ), 0.33f) == wardrobe.name, "Closed wardrobe does not block");
                 FirstHit(wardrobe, new Vector3(19.85f, 1.65f, -5.53f+MotelBlockoutPlan.ResidentialZ));
-                FirstHit(map, new Vector3(1.55f, 1.65f, -12.2f));
+                FirstHit(map, map.GetComponent<Collider>().bounds.center + new Vector3(1.4f, .13f, 0));
             }
             finally { wardrobe.transform.position = start; door.transform.localRotation = closed; Physics.SyncTransforms(); }
         }

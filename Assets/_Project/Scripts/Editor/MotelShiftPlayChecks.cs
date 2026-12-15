@@ -186,6 +186,12 @@ namespace Motel.Editor
                 Require(vadim.BookingChecked && !vadim.KeyIssued && register.EntryCount == 2 && Line() == "Нашли? Я бронировал второй номер", "Booking check issued key");
                 window.Close(); vadim.Interact();
                 Require(Line() == "Нашли? Я бронировал второй номер" && window.ChoiceCount == 1 && !vadim.KeyIssued, "Interrupted booking lost state");
+                Require(Choices()[0].Text.Contains("ключницы"), "Rack directions missing");
+                window.Choose(0);
+                Require(!window.IsOpen && !vadim.CheckedIn, "Booking auto-issued the key");
+                Object.FindAnyObjectByType<ReceptionKey>().Interact();
+                Require(vadim.CarryingKey, "Room key not collected");
+                vadim.Interact();
                 Require(Choices()[0].Text == "Да, всё оплачено. Вот ключ от второго номера", "Key choice belongs to player");
                 window.Choose(0);
                 Require(Line() == "Спасибо. Пойду размещусь" && register.EntryCount == 3 && vadim.CheckedIn &&

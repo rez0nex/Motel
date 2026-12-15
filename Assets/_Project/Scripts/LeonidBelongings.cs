@@ -12,6 +12,7 @@ namespace Motel
         [SerializeField] private GameObject keys, spareCane;
         [SerializeField] private Transform trunkLid;
         private float lidAngle;
+        public Transform Lid => trunkLid;
         public bool HasCarKeys { get; private set; }
         public bool IsTrunkOpen { get; private set; }
         public bool SpareTaken { get; private set; }

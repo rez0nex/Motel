@@ -89,6 +89,11 @@ namespace Motel.Editor
             {var t=new GameObject("Service Light "+z).transform;t.SetParent(root.Find("Lighting"),false);t.localPosition=new Vector3(4.8f,2.6f,z);var light=t.gameObject.AddComponent<Light>();light.type=LightType.Point;light.color=new Color(1,.93f,.82f);light.intensity=2.5f;light.range=7;}
             var linen=root.Find("Linen Room");if(linen!=null)UnityEngine.Object.DestroyImmediate(linen.gameObject);
             MotelLinenRoomSceneSetup.Create(root);
+            var office=root.Find("Manager Office");if(office!=null)UnityEngine.Object.DestroyImmediate(office.gameObject);
+            var legacyDesk=root.Find("Furniture/Office Desk");if(legacyDesk!=null)UnityEngine.Object.DestroyImmediate(legacyDesk.gameObject);
+            MotelOfficeSceneSetup.Create(root);
+            var reception=root.Find("Reception Hall");if(reception!=null)UnityEngine.Object.DestroyImmediate(reception.gameObject);
+            MotelReceptionSceneSetup.Create(root);
             RefreshAccidentLights(root);
             Physics.SyncTransforms();EditorSceneManager.MarkSceneDirty(scene);EditorSceneManager.SaveScene(scene);
             File.WriteAllText("Logs/ServiceLinen/Upgrade.txt",string.Join("\n",report)+"\nSAVED: layout="+MotelBlockoutPlan.ResidentialZ+"; all existing non-service objects/references retained.");

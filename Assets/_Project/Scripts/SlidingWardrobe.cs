@@ -13,6 +13,7 @@ namespace Motel
         private Vector3 destination;
         private bool requested;
         private CharacterController[] characters;
+        public bool CanMove => !requested && !IsMoved;
         public bool IsMoved { get; private set; }
         public bool WaitingForClearance { get; private set; }
         public string BlockingObject { get; private set; }

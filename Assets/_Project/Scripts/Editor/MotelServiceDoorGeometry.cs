@@ -39,7 +39,8 @@ namespace Motel.Editor
         {
             var old = root.Find("Service Door Hardware"); if (old != null) Object.DestroyImmediate(old.gameObject);
             var group = new GameObject("Service Door Hardware").transform; group.SetParent(root, false);
-            foreach (var d in plan.Doors.Where(d => d.HingeInset != 0))
+            // The entrance has three custom hinge barrels on the reception frame.
+            foreach (var d in plan.Doors.Where(d => d.HingeInset != 0 && d.Name != "Main Entrance"))
             {
                 var hinge = root.Find("Doors/" + d.Name);
                 foreach (float y in new[] { .35f, 1.90f })

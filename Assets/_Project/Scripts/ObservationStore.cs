@@ -17,6 +17,7 @@ namespace Motel
         public const string MarinaFact = "Марина из номера 7 добралась до места сбора на парковке";
         public const string LeraFact = "Лера из номера 8 прошла с администратором к месту сбора на парковке";
         public const string BypassFact = "После обхода сгоревшего модуля и перезапуска генератора произошёл взрыв";
+        public const string PassageFact = "На плане эвакуации отмечена дверь между жилыми частями номеров 7 и 8.";
         [Serializable]
         private sealed class SaveData
         {
@@ -26,6 +27,7 @@ namespace Motel
             public bool equipmentOverheatInspected;
             public bool vadimRescued;
             public bool familyPlacementKnown;
+            public bool passageSeen;
             public bool marinaRescued;
             public bool leraRescued;
             public bool experiencedExplosion;
@@ -38,6 +40,7 @@ namespace Motel
         public bool HasLeonidFact { get; private set; }
         public bool HasEquipmentFact { get; private set; }
         public bool HasVadimFact { get; private set; }
+        public bool HasPassageFact { get; private set; }
         public bool HasFamilyFact { get; private set; }
         public bool HasMarinaFact { get; private set; }
         public bool HasLeraFact { get; private set; }
@@ -54,6 +57,7 @@ namespace Motel
                 if (HasLeonidFact) facts.Add(LeonidFact);
                 if (HasVadimFact) facts.Add(VadimFact);
                 if (HasFamilyFact) facts.Add(FamilyFact);
+                if (HasPassageFact) facts.Add(PassageFact);
                 if (HasMarinaFact) facts.Add(MarinaFact);
                 if (HasLeraFact) facts.Add(LeraFact);
                 if (HasBypassFact) facts.Add(BypassFact);
@@ -75,6 +79,7 @@ namespace Motel
                 HasEquipmentFact = data.equipmentOverheatInspected;
                 HasVadimFact = data.vadimRescued;
                 HasFamilyFact = data.familyPlacementKnown;
+                HasPassageFact = data.passageSeen;
                 HasMarinaFact = data.marinaRescued;
                 HasLeraFact = data.leraRescued;
                 HasExperiencedExplosion = data.experiencedExplosion;
@@ -121,6 +126,13 @@ namespace Motel
             return true;
         }
 
+        public void RememberPassage()
+        {
+            if (HasPassageFact) return;
+            HasPassageFact = true;
+            Save();
+        }
+
         public bool RememberFamilyPlacement()
         {
             if (HasFamilyFact) return false;
@@ -158,7 +170,7 @@ namespace Motel
                 string temporary = path + ".tmp";
                 string json = JsonUtility.ToJson(new SaveData { version = 1, cutoffCausedExplosion = HasCutoffFact,
                     leonidRescued = HasLeonidFact, equipmentOverheatInspected = HasEquipmentFact,
-                    vadimRescued = HasVadimFact, familyPlacementKnown = HasFamilyFact,
+                    vadimRescued = HasVadimFact, familyPlacementKnown = HasFamilyFact, passageSeen = HasPassageFact,
                     marinaRescued = HasMarinaFact, leraRescued = HasLeraFact,
                     experiencedExplosion = HasExperiencedExplosion, bypassStartCausedExplosion = HasBypassFact }, true);
                 using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))

@@ -10,6 +10,15 @@ namespace Motel
         [SerializeField] private MotelLoopController loop;
         [SerializeField] private DialogueController dialogue;
         [SerializeField] private GuestRegister register;
+        [SerializeField] private ReceptionKey roomKey;
+        public void BindKey(ReceptionKey key) => roomKey = key;
+        public bool CarryingKey { get; private set; }
+        public bool CanCollectKey => roomKey != null && bookingChecked && !CarryingKey && !CheckedIn &&
+            CurrentStage == Stage.AtReception && !loop.IsPaused && !loop.SuppressInteractionUI;
+        public void TakeRoomKey()
+        {
+            if (CanCollectKey) CarryingKey = true;
+        }
         [SerializeField] private Vector3[] route, arrivalRoute, checkInRoute;
         [SerializeField] private Transform safePoint, receptionPoint, roomPoint;
         [SerializeField] private GameObject presentation;
@@ -46,6 +55,7 @@ namespace Motel
         private void Awake()
         {
             CurrentStage = Stage.AwaitingArrival;
+            CarryingKey = false;
             askedForEvidence = bookingChecked = openedJourneyDoor = false;
             roomArrivalComplete = false;
             awaitingExitDirections = false;
@@ -128,11 +138,19 @@ namespace Motel
             bookingChecked = true;
             BookingResult();
         }
-        private void BookingResult() => Show("Оплаченная бронь · №2", "Нашли? Я бронировал второй номер",
-            new DialogueController.Choice("Да, всё оплачено. Вот ключ от второго номера", CheckIn));
+        private void BookingResult()
+        {
+            // The older preview has no rack. Keep its original check-in flow.
+            bool fetch = roomKey != null && !CarryingKey;
+            Show("Оплаченная бронь · №2", CarryingKey ? "Могу забрать ключ?" : "Нашли? Я бронировал второй номер",
+                fetch ? new DialogueController.Choice("Да, всё оплачено. Сейчас сниму ключ №2 с ключницы за стойкой.", dialogue.Close)
+                      : new DialogueController.Choice("Да, всё оплачено. Вот ключ от второго номера", CheckIn));
+        }
         private void CheckIn()
         {
-            if (!bookingChecked || CurrentStage != Stage.AtReception || !register.CheckInVadim()) return;
+            if (!bookingChecked || (roomKey != null && !CarryingKey) ||
+                CurrentStage != Stage.AtReception || !register.CheckInVadim()) return;
+            CarryingKey = false;
             CurrentStage = Stage.GoingToRoom; openedJourneyDoor = false;
             motor = Journey(checkInRoute, roomPoint, new EvacuationMotor.Gate(5, entranceDoor));
             Show("Ключ выдан · №2", "Спасибо. Пойду размещусь", new DialogueController.Choice("Хорошего вечера.", dialogue.Close));

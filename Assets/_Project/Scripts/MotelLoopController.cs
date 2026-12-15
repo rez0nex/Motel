@@ -87,6 +87,8 @@ namespace Motel
         public static bool KnowsLeraRescue => knowledge != null && knowledge.HasLeraFact;
         public static bool HasExperiencedExplosion => knowledge != null && knowledge.HasExperiencedExplosion;
 
+        public static bool KnowsPassage => knowledge != null && knowledge.HasPassageFact;
+        public void RememberPassage() { if (!Transitioning) knowledge.RememberPassage(); }
         public void RememberFamilyPlacement() { if (!Transitioning) knowledge.RememberFamilyPlacement(); }
         public void RememberMarinaRescue() { if (!Transitioning) { knowledge.RememberMarinaRescue(); ScheduleAfterArrivals(); } }
         public void RememberLeraRescue() { if (!Transitioning) { knowledge.RememberLeraRescue(); ScheduleAfterArrivals(); } }
@@ -248,7 +250,8 @@ namespace Motel
             if (text == lastClockText) return;
             lastClockText = text;
             receptionClock.text = text;
-            receptionClock.GetComponent<WorldSign>().RefreshNow();
+            if (receptionClock.TryGetComponent<SevenSegmentClock>(out var segments)) segments.Show(text);
+            else receptionClock.GetComponent<WorldSign>().RefreshNow();
         }
 
         public bool RequestAccident(bool fromCutoff) => RequestAccidentCore(fromCutoff, false);

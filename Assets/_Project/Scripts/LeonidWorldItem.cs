@@ -8,6 +8,9 @@ namespace Motel
         public enum ItemKind { BrokenCane, CarKeys, Trunk }
         [SerializeField] private LeonidBelongings belongings;
         [SerializeField] private ItemKind kind;
+        public Transform MovingLid => belongings.Lid;
+        // The lid can still be closed while the cane is available. The ray decides which one is in focus.
+        public bool CanHighlight => kind != ItemKind.Trunk || belongings.HasCarKeys;
         public ItemKind Kind => kind;
         public string Prompt => kind == ItemKind.BrokenCane ? "E — осмотреть сломанную трость"
             : kind == ItemKind.CarKeys ? "E — взять ключи от синей машины"

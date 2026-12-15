@@ -8,6 +8,7 @@ namespace Motel
         public enum Command { Start, Restart }
         [SerializeField] private ModuleBypassPanel panel;
         [SerializeField] private Command command;
+        public bool CanPress => panel != null && !panel.HasLaunched;
         public Command Action => command;
         public string Prompt => command == Command.Start ? "E — Пуск" : "E — Перезапуск";
         public void Configure(ModuleBypassPanel owner, Command action) { panel = owner; command = action; }
