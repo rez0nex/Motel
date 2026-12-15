@@ -20,7 +20,7 @@ namespace Motel.Editor
             GameObject asset;
             try
             {
-                DeskCase(p);Phone(p);Lamp(p);Computer(p);Fan(p);Bell(p);Plant(p,"Counter plant",V(-1.268f,High,.395f),.425f);
+                DeskCase(p);Phone(p);Lamp(p);Computer(p);Fan(p);Bell(p);Crassula(p,V(-1.268f,High,.395f));
                 asset=PrefabUtility.SaveAsPrefabAsset(p.gameObject,Folder+"/Prefabs/ReceptionDesk.prefab");
                 if(asset==null)throw new IOException("Unable to save desk");
             }
@@ -435,6 +435,7 @@ namespace Motel.Editor
             }).ToArray());
             var head=V(.131f,.451f,-.13f);
             var tilt=Q(23,0,24);
+            var lining=new B();
             b.At(head,tilt,()=>{
                 b.Orb("DarkMetal",Vector3.zero,.057f,.07f,.057f);
                 // Both skins follow the same sphere up to the neck. Use radial normals across the entire dome.
@@ -446,18 +447,18 @@ namespace Motel.Editor
                         float a=2*PI*u, elevation=(inside?1-v:v)*Acos(.014f/radius);
                         return V(Cos(a)*Cos(elevation),Sin(elevation),-Sin(a)*Cos(elevation));
                     }
-                    b.Grid(material,48,20,(u,v)=>center+radius*Direction(u,v),
+                    (inside?lining:b).Grid(material,48,20,(u,v)=>center+radius*Direction(u,v),
                         (u,v)=>inside?-Direction(u,v):Direction(u,v));
                 }
                 Dome("Shade",.113f,false);
-                Dome("Paper",.108f,true);
+                Dome("WarmLining",.108f,true);
                 b.Turn("Paper",center,48,(0,.108f),(0,.113f));
                 b.Hoop("Gold",center,.111f,.003f,true,48);
             });
             b.Cable("Rubber",.0034f,V(0,.014f,.08f),V(-.017f,.005f,.124f),V(.053f,.005f,.18f),V(.082f,.005f,.292f));
             b.Turn("DarkMetal",V(.082f,0,.292f),18,(0,.022f),(.004f,.02f),(.004f,0));
             b.Shadow(0,.001f,0,.369f,.295f);
-            LampPower(b.Save(p,"Articulated desk lamp",V(-.538f,Work,-.19f)),head,tilt);
+            LampPower(b.Save(p,"Articulated desk lamp",V(-.538f,Work,-.19f)),head,tilt,lining);
         }
     }
 }

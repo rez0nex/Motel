@@ -58,31 +58,108 @@ namespace Motel.Editor
                 float j=(float)rng.NextDouble(),az=i*137.58f;
                 float height=.515f+i*.031f;
                 float reach=.46f+.22f*j-.006f*i;
-                if(scale>.8f)
-                {
-                    // Reserve space for the actual leaf half-width, central stem and the nearby seats.
-                    float right=Cos(az*Deg2Rad), south=Sin(az*Deg2Rad);
-                    reach=Min(reach,(right>0?.312f:.30f)/Max(.02f,Abs(right)),(south>0?.424f:.53f)/Max(.02f,Abs(south)));
-                }
+                // Reserve space for the actual leaf half-width, central stem and the nearby seats.
+                float right=Cos(az*Deg2Rad), south=Sin(az*Deg2Rad);
+                reach=Min(reach,(right>0?.312f:.30f)/Max(.02f,Abs(right)),(south>0?.424f:.53f)/Max(.02f,Abs(south)));
                 b.At(Vector3.zero,Q(0,az),()=>{
                     Vector3 joint=V(reach*.27f,height,0);
                     b.Cable("Leaf",.007f,V(.05f,.337f,0),V(.052f,Lerp(.34f,height,.7f),0),joint);
                     Vector3 Curve(float t,float v)
                     {
-                        float f=Pow(Max(0,Sin(PI*t)),.725f),l=v-.5f;
+                        float f=Pow(Max(.001f,Sin(PI*t)),.725f),l=v-.5f;
                         float curl=.194f*Sin(t*PI*.91f)-.174f*t+(1-j)*.094f*t;
                         return joint+V(t*reach*.73f,curl+f*(-Abs(l)*.062f+.016f*Sin(16*t+j*17)*l+.027f*l*(j-.5f)),
                             f*(l*(.136f+j*.059f)+.024f*Sin(t*PI*1.6f)));
                     }
-                    // Front points up, with opposite winding and normals on the underside.
-                    b.Grid(i%3==0?"LeafTip":"Leaf",17,6,(u,v)=>Curve(u,1-v),null,(u,v)=>new Vector2(u,1-v));
-                    b.Grid(i%3==0?"Leaf":"LeafTip",17,6,(u,v)=>Curve(u,v)-Vector3.up*.00075f);
-                    b.Wire("LeafTip",.0014f,Enumerable.Range(0,15).Select(k=>Curve(k/16f,.5f)+Vector3.up*.0007f).ToArray(),4);
+                    // Blade already includes the midrib. Swap the axes for the reverse side so that both
+                    // faces share every triangle edge, including the diagonals along the curled edges.
+                    Vector3 Surface(float u,float v)=>Curve(u,1-v);
+                    b.Grid(i%3==0?"LeafTip":"Leaf",24,10,Surface);
+                    b.Grid(i%3==0?"Leaf":"LeafTip",10,24,(v,u)=>Surface(u,v),null,(v,u)=>new Vector2(u,v));
                 });
             }
-            var pot=b.Save(parent,name,position,0,scale>.8f?"Corner foliage":"Rubber tree");
+            var pot=b.Save(parent,name,position,0,"Corner foliage");
             pot.localScale=Vector3.one*scale;
-            if(scale>.8f)Solid(pot,V(0,.3f,0),V(.413f,.6f,.413f));
+            Solid(pot,V(0,.3f,0),V(.413f,.6f,.413f));
+        }
+
+        // Crassula ovata, in metres from the bottom of the saucer. Nothing on the counter needs a collider.
+        static void Crassula(Transform parent,Vector3 position)
+        {
+            var b=new B();
+            b.Shadow(0,.0007f,0,.235f,.235f);
+            b.Turn("Ceramic",Vector3.zero,36,(0,0),(0,.065f),(.003f,.07f),(.014f,.076f),
+                (.017f,.075f),(.017f,.071f),(.007f,.063f),(.007f,0));
+            b.Turn("Ceramic",Vector3.zero,36,(.007f,0),(.007f,.046f),(.012f,.048f),(.017f,.048f),
+                (.079f,.064f),(.081f,.069f),(.09f,.069f),(.093f,.066f),(.093f,.061f),(.081f,.060f));
+            b.Hoop("Ochre",V(0,.084f,0),.069f,.0012f,true);
+            b.Turn("Soil",Vector3.zero,32,(.083f,.061f),(.087f,.035f),(.086f,0));
+            for(int i=1;i<=27;i++)
+            {
+                float a=i*2.4f, r=.01f*Sqrt(i);
+                b.Orb(i%6==0?"JadeStem":"Soil",V(Cos(a)*r,.086f-r*.033f,Sin(a)*r),.006f,.004f,.005f);
+            }
+
+            // The profile swells towards the rounded tip. Each leaf is a single closed surface.
+            void Leaf(Vector3 origin,float yaw,float pitch,float roll,float length,string finish)
+            {
+                b.At(origin,Q(0,yaw,0)*Q(roll,0,pitch),()=>{
+                    Vector3 Surface(float u,float v)
+                    {
+                        float a=2*PI*u, t=(1-Cos(PI*v))*.5f;
+                        float width=Sin(PI*v)*(.64f+.65f*t);
+                        return V(t,.115f*width*Cos(a)+.11f*t*t,.329f*width*Sin(a))*length;
+                    }
+                    Vector3 Normal(float u,float v)
+                    {
+                        if(v==0||v==1)return v==0?Vector3.left:Vector3.right;
+                        return Vector3.Cross((Surface(u+.005f,v)-Surface(u-.005f,v))*100,
+                            (Surface(u,v+.005f)-Surface(u,v-.005f))*100).normalized;
+                    }
+                    b.Grid(finish,12,10,Surface,Normal);
+                });
+            }
+            void Stem(Vector3 a,Vector3 c,float start,float end)
+            {
+                var branch=c-a;
+                b.Orb("JadeStem",c,end*2.08f,end*2.08f,end*2.08f);
+                b.At(a,Quaternion.FromToRotation(Vector3.up,branch),()=>
+                    b.Turn("JadeStem",Vector3.zero,12,(-start*.45f,start*.88f),(0,start),(branch.magnitude,end)));
+            }
+            void Shoot(Vector3 a,Vector3 tip,float yaw,int pairs)
+            {
+                Stem(a,tip,.0055f,.0025f);
+                for(int level=0;level<pairs;level++)
+                {
+                    float t=level/(float)(pairs-1);
+                    var node=Vector3.Lerp(a,tip,.2f+.80f*t);
+                    // Opposite pairs with a quarter-turn between successive nodes.
+                    float az=yaw+level*94+Sin(yaw+level)*7;
+                    for(int side=0;side<2;side++)
+                    {
+                        float phase=az*Deg2Rad+side*PI;
+                        float length=Lerp(.048f,.024f,t*t)+.003f*Sin(3*phase);
+                        string mat=level==pairs-1?"JadeBud":Sin(phase+level)>.1f?"JadeMint":"Jade";
+                        Leaf(node,az+side*180,11+42*t*t+6*Sin(phase),10*Cos(phase),length,mat);
+                    }
+                }
+            }
+
+            var fork=V(-.007f,.136f,.002f);
+            var crown=V(.003f,.198f,-.004f);
+            Stem(V(.005f,.081f,0),fork,.011f,.008f);
+            Stem(fork,crown,.0085f,.006f);
+            Shoot(crown,V(.017f,.291f,-.014f),42,5);
+            Shoot(crown,V(-.041f,.265f,-.037f),-24,4);
+            Shoot(crown,V(.007f,.254f,.051f),12,4);
+            for(int i=0;i<5;i++)
+            {
+                float a=i*72+12;
+                var elbow=Vector3.Lerp(fork,crown,i*.12f)+Q(0,a)*V(.052f,.023f,0);
+                Stem(Vector3.Lerp(fork,crown,i*.12f),elbow,.006f,.005f);
+                Shoot(elbow,elbow+Q(0,a)*V(.032f,.066f+.013f*Cos(4*i),.006f),a+86,4);
+            }
+            b.Save(parent,"Counter plant",position,0,"Crassula");
         }
 
         static void Runner(Transform room)

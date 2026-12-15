@@ -10,7 +10,10 @@ namespace Motel
         [SerializeField] private Device device;
         [SerializeField] private Transform button, blades;
         [SerializeField] private Light lamp;
-        [SerializeField] private Renderer display, indicator, towerIndicator;
+        [SerializeField] private Renderer display, indicator;
+        [UnityEngine.Serialization.FormerlySerializedAs("towerIndicator")]
+        [SerializeField] private Renderer secondaryIndicator;
+        private Material secondaryLit;
         [SerializeField] private Material lit, dark;
         private AudioSource sound;
         private AudioClip clip;
@@ -30,7 +33,7 @@ namespace Motel
         };
 
         public void Configure(Device kind, Transform press, Transform rotor = null, Light spot = null,
-            Renderer bulb = null, Material unlit = null, Renderer crt = null, Renderer tower = null)
+            Renderer bulb = null, Material unlit = null, Renderer crt = null, Renderer secondary = null)
         {
             device = kind;
             button = press;
@@ -38,7 +41,7 @@ namespace Motel
             lamp = spot;
             display = crt;
             indicator = bulb;
-            towerIndicator = tower;
+            secondaryIndicator = secondary;
             lit = bulb == null ? null : bulb.sharedMaterial;
             dark = unlit;
             var source = GetComponent<AudioSource>();
@@ -55,6 +58,7 @@ namespace Motel
         {
             rest = button.localPosition;
             sound = GetComponent<AudioSource>();
+            if (secondaryIndicator != null) secondaryLit = secondaryIndicator.sharedMaterial;
             SetPower(device == Device.Lamp || device == Device.Computer);
         }
 
@@ -62,7 +66,7 @@ namespace Motel
         {
             On = on;
             if (indicator != null) indicator.sharedMaterial = on ? lit : dark;
-            if (towerIndicator != null) towerIndicator.sharedMaterial = on ? lit : dark;
+            if (secondaryIndicator != null) secondaryIndicator.sharedMaterial = on ? secondaryLit : dark;
             if (display != null) display.enabled = on; // Key pickup still updates the hidden CRT material.
             if (lamp != null) lamp.enabled = on;
             if (device == Device.Lamp) button.localRotation = Quaternion.Euler(on ? 13 : -13,0,0);

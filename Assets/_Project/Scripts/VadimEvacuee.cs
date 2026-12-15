@@ -212,6 +212,12 @@ namespace Motel
                 if (!journeyDoor.IsOpenRequested) journeyDoor.Toggle();
                 openedJourneyDoor = true;
             }
+            // Waypoint 1 is inside the lobby. Only request closure after actually clearing the doorway.
+            if (CurrentStage == Stage.Arriving && openedJourneyDoor && motor.Waypoint > 1)
+            {
+                openedJourneyDoor = false;
+                mainExit.CloseBehindGuest();
+            }
             if (motor == null || !motor.Tick()) return;
             if (CurrentStage == Stage.Arriving) CurrentStage = Stage.AtReception;
             else if (CurrentStage == Stage.GoingToRoom) { roomArrivalComplete = true; CurrentStage = Stage.Skeptical; }

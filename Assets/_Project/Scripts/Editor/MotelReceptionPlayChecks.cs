@@ -82,6 +82,10 @@ namespace Motel.Editor
             Require(v.FindProperty("roomKey").objectReferenceValue==root.GetComponentsInChildren<ReceptionKey>(true).Single(),"Key pickup link");
             Require(root.GetComponentsInChildren<Transform>(true).Count(t=>t.name=="Desk pen")==1,"Duplicate pen");
             Require(Vector3.Distance(((Transform)v.FindProperty("receptionPoint").objectReferenceValue).position,MotelVadimSceneSetup.Counter)<.001f,"Vadim reception point moved");
+            var jade=desk.Find("Counter plant").GetComponent<Renderer>();
+            Require(jade.bounds.size.y>=.25f&&jade.bounds.size.y<=.35f&&jade.bounds.size.x<.32f,"Jade outside desk footprint");
+            var plates=room.Find("Key rack/Hooks and cabinet").GetComponent<Renderer>().sharedMaterials.Single(m=>m.name=="RoomPlates");
+            Require(plates.GetTexture("_BaseMap").width>=1024&&plates.GetFloat("_Smoothness")<.2f,"Unreadable plates");
             var plant=root.Find("Reception Hall/Waiting Potted Plant");
             foreach(var filter in plant.GetComponentsInChildren<MeshFilter>())
             foreach(var vertex in filter.sharedMesh.vertices)
@@ -270,13 +274,27 @@ namespace Motel.Editor
             Walk(.97f,-11.55f);Walk(4.8f,-11.55f);Walk(4.8f,-13.6f);
             var door=GameObject.Find("Motel Blockout/Doors/Main Entrance").GetComponent<PrototypeDoor>();
             Quaternion closed=Quaternion.Euler(0,90,0);
+            Act("Vadim closed the entrance after crossing",()=>{
+                Require(!door.IsOpenRequested&&Quaternion.Angle(door.transform.rotation,closed)<.05f,"Entrance left open after arrival");
+                LookAndVerify(door,true);door.Toggle();
+            });
             Wait("main entrance is fully open at 95 degrees",()=>door.IsFullyOpen&&Mathf.Abs(Quaternion.Angle(door.transform.rotation,closed)-95)<.1f);
             Act("open hinge and door edge",()=>{
                 SceneShot("Hinge",new Vector3(5.52f,1.408f,-13.29f),new Vector3(6.125f,1.136f,-12.999f),60);
                 SceneShot("Pin",new Vector3(6.48f,1.19f,-12.55f),new Vector3(6.09f,1.145f,-12.89f),34);
                 SceneShot("DoorOpen",new Vector3(4.131f,1.56f,-14.07f),new Vector3(6,1.145f,-13.6f),73);
             });
-            Walk(6.8f,-13.6f);Walk(4.8f,-13.6f);
+            Walk(6.8f,-13.6f);
+            double blockedAt=0;
+            Act("request guest close with player in swing",()=>{blockedAt=loop.Elapsed;door.CloseBehindGuest();});
+            Wait("occupied entrance stays open",()=>{
+                Require(door.IsFullyOpen,"Entrance moved through player");
+                return loop.Elapsed-blockedAt>.4f;
+            });
+            Walk(4.8f,-13.6f);
+            Wait("entrance closes after player clears swing",()=>Quaternion.Angle(door.transform.rotation,closed)<.05f);
+            Act("manual reopening still works",()=>{LookAndVerify(door,true);door.Toggle();});
+            Wait("entrance opens for player",()=>door.IsFullyOpen);
             Act("main entrance closes",()=>{LookAndVerify(door,true);door.Toggle();});
             Wait("main entrance returned to frame",()=>Quaternion.Angle(door.transform.rotation,closed)<.05f);
             Walk(3.75f,-13.6f);Push("guest counter blocks capsule",new Vector3(2.26f,0,-13.6f));
@@ -351,6 +369,10 @@ namespace Motel.Editor
             var rocker=lamp.transform.localRotation;
             var light=Part<Light>(lamp,"lamp");var bulb=Part<Renderer>(lamp,"indicator");
             var lit=bulb.sharedMaterial;
+            var reflector=Part<Renderer>(lamp,"secondaryIndicator");
+            var warm=reflector.sharedMaterial;
+            Require(light.type==LightType.Spot&&light.shadows==LightShadows.Soft&&
+                    lit.IsKeywordEnabled("_EMISSION")&&warm.IsKeywordEnabled("_EMISSION"),"Missing beam, soft shadows or glow");
             var bellButton=Part<Transform>(bell,"button");var rest=bellButton.localPosition;
             var eye=new Vector3(1.09f,1.44f,-13.619f);var target=new Vector3(2.139f,.875f,-13.523f);
             Act("bell focus, stroke and spatial sound",()=>{
@@ -373,17 +395,18 @@ namespace Motel.Editor
                 LookAndVerify(lamp,true);SceneShot("LampOn",eye,target,56);
                 SceneShot("Switch",new Vector3(1.798f,.964f,-13.144f),new Vector3(2.035f,.785f,-13.09f),36);
                 lamp.Interact();
-                Require(!lamp.On&&!light.enabled&&bulb.sharedMaterial!=lit&&Quaternion.Angle(rocker,lamp.transform.localRotation)>20&&lamp.GetComponent<AudioSource>().clip,"Lamp off");
+                Require(!lamp.On&&!light.enabled&&bulb.sharedMaterial!=lit&&!bulb.sharedMaterial.IsKeywordEnabled("_EMISSION")&&
+                    !reflector.sharedMaterial.IsKeywordEnabled("_EMISSION")&&Quaternion.Angle(rocker,lamp.transform.localRotation)>20&&lamp.GetComponent<AudioSource>().clip,"Lamp off");
             });
             Wait("lamp dark",()=>lamp.Available);
             Act("lamp rocker on",()=>{
                 SceneShot("LampOff",eye,target,56);LookAndVerify(lamp,true);lamp.Interact();
-                Require(lamp.On&&light.enabled&&bulb.sharedMaterial==lit,"Lamp on");
+                Require(lamp.On&&light.enabled&&bulb.sharedMaterial==lit&&reflector.sharedMaterial==warm,"Lamp on");
             });
             Act("power button and CRT off",()=>{
                 LookAndVerify(pc,true);pc.Interact();
                 Require(!pc.On&&!crt.enabled&&Part<Renderer>(pc,"indicator").sharedMaterial==Part<Material>(pc,"dark")&&
-                    Part<Renderer>(pc,"towerIndicator").sharedMaterial==Part<Material>(pc,"dark"),"Dark CRT and both LEDs");
+                    Part<Renderer>(pc,"secondaryIndicator").sharedMaterial==Part<Material>(pc,"dark"),"Dark CRT and both LEDs");
             });
             Wait("computer dark",()=>pc.Available);
             Act("power button and CRT on",()=>{
@@ -563,6 +586,8 @@ namespace Motel.Editor
                 Shot("WorkRight",new Vector3(1.32f,1.52f,-14.972f),new Vector3(2.274f,1.063f,-14.611f),60);
                 Shot("Fan",new Vector3(1.95f,1.604f,-15.79f),new Vector3(2.541f,1.36f,-14.911f),41);
                 Shot("Mouse",new Vector3(1.455f,1.103f,-15.01f),new Vector3(1.875f,.787f,-14.834f),33);
+                Shot("Jade",new Vector3(3.21f,1.426f,-12.63f),new Vector3(2.655f,1.24f,-12.332f),36);
+                Shot("DeskLight",new Vector3(1.09f,1.44f,-13.619f),new Vector3(2.139f,.875f,-13.523f),56);
                 Shot("Plant",new Vector3(4.539f,1.515f,-16.76f),new Vector3(5.439f,1.116f,-17.823f),57);
                 ScaleReference(player,Shot);
                 Shot("Administrator",new Vector3(.40f,1.65f,-13.6f),new Vector3(3.95f,.89f,-13.6f),gameFov);
