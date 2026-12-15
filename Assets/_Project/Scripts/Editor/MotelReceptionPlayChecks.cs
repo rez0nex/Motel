@@ -587,6 +587,9 @@ namespace Motel.Editor
                 Shot("Fan",new Vector3(1.95f,1.604f,-15.79f),new Vector3(2.541f,1.36f,-14.911f),41);
                 Shot("Mouse",new Vector3(1.455f,1.103f,-15.01f),new Vector3(1.875f,.787f,-14.834f),33);
                 Shot("Jade",new Vector3(3.21f,1.426f,-12.63f),new Vector3(2.655f,1.24f,-12.332f),36);
+                Shot("JadeCrown",new Vector3(2.917f,1.565f,-12.494f),new Vector3(2.655f,1.302f,-12.332f),29);
+                Shot("JadeSoil",new Vector3(2.877f,1.296f,-12.421f),new Vector3(2.655f,1.18f,-12.332f),25);
+                Shot("CornerSoil",new Vector3(5.178f,.816f,-17.439f),new Vector3(5.436f,.417f,-17.791f),43);
                 Shot("DeskLight",new Vector3(1.09f,1.44f,-13.619f),new Vector3(2.139f,.875f,-13.523f),56);
                 Shot("Plant",new Vector3(4.539f,1.515f,-16.76f),new Vector3(5.439f,1.116f,-17.823f),57);
                 ScaleReference(player,Shot);

@@ -107,16 +107,18 @@ namespace Motel.Editor
             Finish("Gold","DEAD56",.57f,.62f);Finish("Chrome","E8E2DA",.72f,.81f);
             Finish("Shade","302721",.43f,.34f);Finish("Screen","101B15",.55f);
             Finish("Radiator","B2A387",.38f,.15f);
-            Finish("Pot","95502E");Finish("Soil","30201A",.04f);
+            Finish("Pot","95502E");Finish("Soil","FFFFFF",.08f,0,"PottingMix",.72f);
             Finish("Leaf","C4E9CA",.14f,0,"Blade",.16f,.12f);
             Finish("LeafTip","F4F2C2",.15f,0,"Blade",.16f,.12f);
-            Finish("Jade","48763D",.24f);Finish("JadeMint","609344",.24f);
-            Finish("JadeBud","94B65C",.21f);Finish("JadeStem","847044",.18f);
+            Finish("Jade","A9D4BD",.22f,0,"JadeSkin",.32f);
+            Finish("JadeMint","D1F6C9",.22f,0,"JadeSkin",.32f);
+            Finish("JadeBud","FFFFBB",.21f,0,"JadeSkin",.29f);
+            Finish("JadeStem","847044",.18f);
             Finish("Ceramic","A4613C",.32f);Finish("Ochre","D59E63",.28f);
             Finish("RoomPlates","FFFFFF",.14f,.08f,"RoomPlates");
             Finish("OldBrass","976C39",.18f,.12f);
             // Keep the stamped enamel and fine ribs readable at grazing angles under the hall lights.
-            foreach(string finish in new[]{"Leaf","LeafTip","Jade","JadeMint","JadeBud","RoomPlates","OldBrass"})
+            foreach(string finish in new[]{"Leaf","LeafTip","Jade","JadeMint","JadeBud","Soil","RoomPlates","OldBrass"})
             {
                 var m=Material(finish);
                 // The foliage has its own reverse winding. A legacy two-sided material drew both skins.

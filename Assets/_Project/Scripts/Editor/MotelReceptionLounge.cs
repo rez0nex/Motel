@@ -45,11 +45,40 @@ namespace Motel.Editor
             Solid(seat,V(0,.489f,.017f),V(.585f,.895f,.575f));
         }
 
+        // Project both pots onto the same 48 cm patch. A square-to-disk grid keeps texels
+        // uniform at the centre, where a radial fan would pinch the bark and soil grains.
+        static void PottingMix(B b,float radius,float height,float scale)
+        {
+            float meters=radius*scale;
+            int steps=CeilToInt(meters*2/.005f);
+            Vector2 Disk(float u,float v)
+            {
+                float x=2*u-1,z=1-2*v;
+                return new Vector2(x*Sqrt(1-z*z*.5f),z*Sqrt(1-x*x*.5f))*meters;
+            }
+            Vector3 Surface(float u,float v)
+            {
+                var p=Disk(u,v);
+                float r=p.magnitude/meters;
+                float coarse=PerlinNoise(35+p.x*39,27+p.y*39)-.5f;
+                float fine=PerlinNoise(8+p.x*93,16+p.y*93)-.5f;
+                float mound=Min(.012f,.056f*meters)*(1-r*r);
+                float relief=(.008f*coarse+.004f*fine)*SmoothStep(0,1,(1-r)*6);
+                return V(p.x,height*scale+mound+relief,p.y)/scale;
+            }
+            Vector2 Map(float u,float v)
+            {
+                var p=Disk(u,v);
+                return new Vector2(.5f+p.x/.48f,.5f-p.y/.48f);
+            }
+            b.Grid("Soil",steps,steps,Surface,null,Map);
+        }
+
         static void Plant(Transform parent,string name,Vector3 position,float scale)
         {
             var b=new B();
             b.Turn("Pot",Vector3.zero,24,(0,0),(0,.168f),(.025f,.172f),(.04f,.156f),(.317f,.212f),(.319f,.23f),(.37f,.23f),(.37f,.208f),(.33f,.203f));
-            b.Turn("Soil",Vector3.zero,24,(.34f,.204f),(.34f,0));
+            PottingMix(b,.206f,.34f,scale);
             b.Hoop("Binding",V(0,.315f,0),.21f,.005f,true);
             b.Shadow(0,.002f,0,.779f,.800f);
             var rng=new System.Random(442);
@@ -64,6 +93,8 @@ namespace Motel.Editor
                 b.At(Vector3.zero,Q(0,az),()=>{
                     Vector3 joint=V(reach*.27f,height,0);
                     b.Cable("Leaf",.007f,V(.05f,.337f,0),V(.052f,Lerp(.34f,height,.7f),0),joint);
+                    // The open end of the petiole is visible when looking down into the pot.
+                    b.Orb("Leaf",joint,.0145f,.0145f,.0145f);
                     Vector3 Curve(float t,float v)
                     {
                         float f=Pow(Max(.001f,Sin(PI*t)),.725f),l=v-.5f;
@@ -93,20 +124,16 @@ namespace Motel.Editor
             b.Turn("Ceramic",Vector3.zero,36,(.007f,0),(.007f,.046f),(.012f,.048f),(.017f,.048f),
                 (.079f,.064f),(.081f,.069f),(.09f,.069f),(.093f,.066f),(.093f,.061f),(.081f,.060f));
             b.Hoop("Ochre",V(0,.084f,0),.069f,.0012f,true);
-            b.Turn("Soil",Vector3.zero,32,(.083f,.061f),(.087f,.035f),(.086f,0));
-            for(int i=1;i<=27;i++)
-            {
-                float a=i*2.4f, r=.01f*Sqrt(i);
-                b.Orb(i%6==0?"JadeStem":"Soil",V(Cos(a)*r,.086f-r*.033f,Sin(a)*r),.006f,.004f,.005f);
-            }
+            PottingMix(b,.061f,.083f,1);
 
+            int leafIndex=0;
             // The profile swells towards the rounded tip. Each leaf is a single closed surface.
             void Leaf(Vector3 origin,float yaw,float pitch,float roll,float length,string finish)
             {
                 b.At(origin,Q(0,yaw,0)*Q(roll,0,pitch),()=>{
                     Vector3 Surface(float u,float v)
                     {
-                        float a=2*PI*u, t=(1-Cos(PI*v))*.5f;
+                        float a=2*PI*(u-.5f), t=(1-Cos(PI*v))*.5f;
                         float width=Sin(PI*v)*(.64f+.65f*t);
                         return V(t,.115f*width*Cos(a)+.11f*t*t,.329f*width*Sin(a))*length;
                     }
@@ -116,7 +143,12 @@ namespace Motel.Editor
                         return Vector3.Cross((Surface(u+.005f,v)-Surface(u-.005f,v))*100,
                             (Surface(u,v+.005f)-Surface(u,v-.005f))*100).normalized;
                     }
-                    b.Grid(finish,12,10,Surface,Normal);
+                    // Wrap one of four vein patterns around the leaf, with the seam underneath.
+                    // Each 512px tile has a six-pixel gutter on all sides.
+                    int tile=leafIndex++%4;
+                    Vector2 Skin(float u,float v)=>new Vector2(
+                        (tile%2)*512+6+250*(1-Cos(PI*v)),(tile/2)*512+6+500*u)/1024f;
+                    b.Grid(finish,12,10,Surface,Normal,Skin);
                 });
             }
             void Stem(Vector3 a,Vector3 c,float start,float end)
